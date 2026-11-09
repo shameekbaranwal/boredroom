@@ -42,7 +42,9 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
   }
   const drag = useReorder()  // in "my order", rows drag into place right here
   const [fresh, setFresh] = useState<Set<string>>(new Set())  // just filed: the rows flash once
-  const [leaving, setLeaving] = useState<Set<string>>(new Set())  // just filed: initialled in the open list, then gone
+  const [leaving, setLeaving] = useState<Set<string>>(new Set())  // just filed: held in the open list, initialled, then gone
+  const [signing, setSigning] = useState(false)  // the pen is on them (only once the agenda is in view)
+  const filing = useRef(0)
   const [peek, setPeek] = useState<string | null>(null)  // the row opened in place
   const [hidden, setHidden] = useState(false)  // the skipped games, opened from their strip
   const [away, setAwayState] = useState<Away | null>(readAway)
@@ -70,10 +72,19 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
   const filedNow = (gs: string[]) => {
     load()
     if (away && gs.includes(away.game)) setAway(null)
-    setFresh(new Set(gs))
-    setTimeout(() => setFresh(new Set()), 1400)
-    setLeaving(new Set(gs))
-    setTimeout(() => setLeaving(new Set()), 1450)
+    if (!gs.length) return
+    const n = ++filing.current
+    setLeaving(new Set(gs)); setSigning(false)
+    // shared in, the app has only just opened (or is still behind the share sheet): sign once it's in view
+    whenSeen(shared ? 600 : 0, () => {
+      if (n !== filing.current) return
+      setSigning(true)
+      setTimeout(() => {
+        if (n !== filing.current) return
+        setLeaving(new Set()); setSigning(false)
+        setFresh(new Set(gs)); setTimeout(() => setFresh(new Set()), 1400)
+      }, 1450)
+    })
   }
 
   if (err) return (
@@ -148,7 +159,7 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
           {open.length === 0 && today.items.length > 0 && <div className="sub wrap">
             {skipped.length ? <>nothing left to do: {filed.length} filed, {skipped.length} skipped till reset.</> : <>all {filed.length} filed. the board thanks you.</>}
           </div>}
-          {todo.map(i => <OpenRow key={i.game} i={i} slug={slug} now={now} leaving={leaving.has(i.game)} drag={grab(i, todo)}
+          {todo.map(i => <OpenRow key={i.game} i={i} slug={slug} now={now} leaving={signing && leaving.has(i.game)} drag={grab(i, todo)}
             open={peek === i.game && !leaving.has(i.game)} onToggle={() => toggle(i.game)}
             playing={away?.game === i.game} onPlay={() => setAway({ game: i.game, name: i.name, at: Date.now() })} by={sort.by}
             onSkip={() => skip(i, true)} />)}
@@ -282,6 +293,15 @@ function Skipped({ items, now, onClose, onBack, onPlay }:
 
 type Grab = { row: ReturnType<ReturnType<typeof useReorder>['row']>; grip: ReturnType<ReturnType<typeof useReorder>['grip']> }
 
+/** Runs `fn` once the page is in view and has been for `beat` ms: a share opens the app
+ *  behind the share sheet, and a motion played there is a motion nobody saw. */
+function whenSeen(beat: number, fn: () => void) {
+  const go = () => requestAnimationFrame(() => setTimeout(fn, beat))
+  if (document.visibilityState === 'visible') return go()
+  const on = () => { if (document.visibilityState !== 'visible') return; document.removeEventListener('visibilitychange', on); go() }
+  document.addEventListener('visibilitychange', on)
+}
+
 /** A pill's contents, initialled over once its game is filed: a clerk's quick signature. */
 function Signed({ on, children }: { on: boolean; children: ReactNode }) {
   if (!on) return <>{children}</>
@@ -380,6 +400,7 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState<{ text: string; source: 'paste' | 'share'; read: Filing } | null>(null)
   const [out, setOut] = useState<Filing | null>(null)
+  const [closing, setClosing] = useState(false)  // the result cards tucking themselves away
   const [err, setErr] = useState('')
   const [answered, setAnswered] = useState<Record<number, string>>({})
   const [held, setHeld] = useState<Held | null>(null)  // pasted while the server was out of reach
@@ -389,7 +410,7 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
 
   const read = useCallback(async (t: string, source: 'paste' | 'share' = 'paste') => {
     if (!t.trim()) return
-    setBusy(true); setErr(''); setOut(null); setAnswered({}); setHeld(null)
+    setBusy(true); setErr(''); setOut(null); setClosing(false); setAnswered({}); setHeld(null)
     try {
       // filing at once (you, everywhere: pastes) skips the look; nothing readable still gets one
       const r = me.paste_check ? await api.preview(t) : await api.paste(t, source)
@@ -402,7 +423,7 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
   }, [me.paste_check])
 
   const filed = async (f: Filing) => {
-    setOut(f); setDraft(null)
+    setOut(f); setClosing(false); setDraft(null)
     // a new game joins your agenda on this board, as "+ add a game" does
     const add = board ? f.events.filter(e => e.kind !== 'not_out_yet' && !board.you.agenda.includes(e.game)).map(e => e.game) : []
     for (const g of new Set(add)) await api.agenda(board!.slug, g, true).catch(() => {})
@@ -430,6 +451,13 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
     catch (e) { setErr((e as Error).message) }
   }
   const minutes = (g: string) => board && <button className="lnk" style={{ fontSize: 12, alignSelf: 'flex-start' }} onClick={() => go(`/b/${board.slug}/m/${g}`)}>see how {board.name} did →</button>
+  // nothing left to answer: the cards put themselves away after a few seconds (the pen under "done" runs down)
+  const auto = !!out && out.events.every(e => e.kind !== 'conflict' || (e.result_id != null && answered[e.result_id]))
+  useEffect(() => {
+    if (!auto || !matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const t = setTimeout(() => setOut(null), 6000)  // no motion: the same few seconds, then gone
+    return () => clearTimeout(t)
+  }, [auto, out])
   const worth = draft && (draft.read.unknown.length > 0 || draft.read.events.some(e => e.kind === 'filed' || e.kind === 'merged' || e.kind === 'conflict'))
 
   return (
@@ -491,7 +519,8 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
       )}
 
       {out && (
-        <div className="cards" style={{ marginTop: 8 }}>
+        <div className={`cards out${auto ? ' auto' : ''}${closing ? ' closing' : ''}`} style={{ marginTop: 8 }}
+          onAnimationEnd={e => { if (e.animationName === 'drain') setClosing(true); if (e.animationName === 'tuck') { setOut(null); setClosing(false) } }}>
           {out.events.map((e, k) => (
             <div className="card" key={k}>
               {e.kind === 'filed' && <><b>filed {name(e.game)} {e.puzzle}</b><small>{e.late ? 'filed late · ' : ''}{board ? `counts on every board with ${name(e.game)} on your agenda` : 'kept for you. it counts once you join a board that plays it.'}</small>{minutes(e.game)}</>}
@@ -511,7 +540,7 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
               <small>{u.score ? `${u.score} · ` : ''}the clerk has asked for a parser. it'll count once there is one.</small>
             </div>
           ))}
-          <div className="row-a"><button className="lnk" onClick={() => setOut(null)}>done</button></div>
+          <div className="row-a"><button className="lnk done-by" onClick={() => setOut(null)}>done</button></div>
         </div>
       )}
     </div>
