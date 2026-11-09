@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, type Board, type Filing, type Item, type Memo, type Minutes, type Today } from '../api'
 import { hold, unhold, type Held } from '../outbox'
 import { headline, left, resetWords } from '../format'
@@ -42,6 +42,7 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
   }
   const drag = useReorder()  // in "my order", rows drag into place right here
   const [fresh, setFresh] = useState<Set<string>>(new Set())  // just filed: the rows flash once
+  const [leaving, setLeaving] = useState<Set<string>>(new Set())  // just filed: initialled in the open list, then gone
   const [peek, setPeek] = useState<string | null>(null)  // the row opened in place
   const [hidden, setHidden] = useState(false)  // the skipped games, opened from their strip
   const [away, setAwayState] = useState<Away | null>(readAway)
@@ -71,6 +72,8 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
     if (away && gs.includes(away.game)) setAway(null)
     setFresh(new Set(gs))
     setTimeout(() => setFresh(new Set()), 1400)
+    setLeaving(new Set(gs))
+    setTimeout(() => setLeaving(new Set()), 1450)
   }
 
   if (err) return (
@@ -90,7 +93,7 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
   )
 
   const items = sorted(today.items, sort)
-  const open = items.filter(i => !i.filed && !i.skipped), filed = items.filter(i => i.filed), skipped = items.filter(i => i.skipped)
+  const open = items.filter(i => (!i.filed || leaving.has(i.game)) && !i.skipped), filed = items.filter(i => i.filed && !leaving.has(i.game)), skipped = items.filter(i => i.skipped)
   const tab = pickTab ?? (open.length || !filed.length || skipped.length ? 'open' : 'filed')
   const extra = board.library.filter(g => !board.you.agenda.includes(g.game)).length
   const placeholders = board.members.filter(m => m.kind === 'placeholder')
@@ -145,8 +148,8 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
           {open.length === 0 && today.items.length > 0 && <div className="sub wrap">
             {skipped.length ? <>nothing left to do: {filed.length} filed, {skipped.length} skipped till reset.</> : <>all {filed.length} filed. the board thanks you.</>}
           </div>}
-          {todo.map(i => <OpenRow key={i.game} i={i} slug={slug} now={now} lit={fresh.has(i.game)} drag={grab(i, todo)}
-            open={peek === i.game} onToggle={() => toggle(i.game)}
+          {todo.map(i => <OpenRow key={i.game} i={i} slug={slug} now={now} leaving={leaving.has(i.game)} drag={grab(i, todo)}
+            open={peek === i.game && !leaving.has(i.game)} onToggle={() => toggle(i.game)}
             playing={away?.game === i.game} onPlay={() => setAway({ game: i.game, name: i.name, at: Date.now() })} by={sort.by}
             onSkip={() => skip(i, true)} />)}
           {!all && open.length > TODO + 1 && <button className="more" onClick={() => setAll(true)}>{open.length - TODO} more to do ↓</button>}
@@ -279,16 +282,27 @@ function Skipped({ items, now, onClose, onBack, onPlay }:
 
 type Grab = { row: ReturnType<ReturnType<typeof useReorder>['row']>; grip: ReturnType<ReturnType<typeof useReorder>['grip']> }
 
-function OpenRow({ i, slug, now, lit, open, onToggle, playing, onPlay, by, onSkip, drag }:
-  { i: Item; slug: string; now: number; lit: boolean; open: boolean; onToggle: () => void; playing: boolean; onPlay: () => void; by: SortBy; onSkip: () => void; drag?: Grab }) {
+/** A pill's contents, initialled over once its game is filed: a clerk's quick signature. */
+function Signed({ on, children }: { on: boolean; children: ReactNode }) {
+  if (!on) return <>{children}</>
+  return <>
+    <span className="signed">{children}</span>
+    <svg className="sig" viewBox="0 0 70 30" preserveAspectRatio="none" aria-hidden="true">
+      <path pathLength={1} d="M4 22 C8 6 14 4 13 15 S10 27 18 18 S27 3 28 14 S31 25 37 16 S44 6 47 15 S52 24 58 12 L66 9" />
+    </svg>
+  </>
+}
+
+function OpenRow({ i, slug, now, leaving, open, onToggle, playing, onPlay, by, onSkip, drag }:
+  { i: Item; slug: string; now: number; leaving: boolean; open: boolean; onToggle: () => void; playing: boolean; onPlay: () => void; by: SortBy; onSkip: () => void; drag?: Grab }) {
   const { games, me } = useApp()
   const url = playUrl(i)
   const link = url ? playLink(url) : null
   const ms = new Date(i.resets_at).getTime() - now
   const urg = ms < 3600000
   return (
-    <div ref={drag?.row.ref} style={drag?.row.style} className={`row${open ? ' open' : ''}${drag?.row.className ? ` ${drag.row.className}` : ''}`}>
-      <div className={`it${lit ? ' lit' : ''}`} role="button" tabIndex={0} aria-expanded={open}
+    <div ref={drag?.row.ref} style={drag?.row.style} className={`row${open ? ' open' : ''}${leaving ? ' leaving' : ''}${drag?.row.className ? ` ${drag.row.className}` : ''}`}>
+      <div className="it" role="button" tabIndex={0} aria-expanded={open}
         onClick={onToggle} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onToggle())}>
         {drag && <button {...drag.grip} aria-label={`move ${i.name}: drag, or use the arrow keys`}><Dots /></button>}
         <Tile game={i.game} name={i.name} />
@@ -310,9 +324,9 @@ function OpenRow({ i, slug, now, lit, open, onToggle, playing, onPlay, by, onSki
                 style={{ ['--left' as string]: Math.max(0, Math.min(1, ms / (i.weekly ? 7 * DAY : DAY))) }}
                 aria-label={`play ${i.name}, ${left(i.resets_at, now)} left`}
                 onClick={e => { e.stopPropagation(); onPlay() }}>
-                <span className="play-i" aria-hidden="true">{playing ? '' : '▶'}</span>{playing ? 'playing' : 'play'}<span className="play-x" aria-hidden="true">↗</span>
+                <Signed on={leaving}><span className="play-i" aria-hidden="true">{playing ? '' : '▶'}</span>{playing ? 'playing' : 'play'}<span className="play-x" aria-hidden="true">↗</span></Signed>
               </a>
-            : <span className="pill todo">open</span>}
+            : <span className="pill todo"><Signed on={leaving}>open</Signed></span>}
           <span className={`rs${urg ? ' urg' : ''}`}>{resetWords(i.resets_at, now, me).open}</span>
         </div>
       </div>

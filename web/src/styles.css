@@ -5,7 +5,7 @@
   --bad: #c0392b; --bad-bg: #fdecea; --accent: #217346; --accent-ink: #fff; --ok: #c6efce; --ok-ink: #006100; --bar-o: #cfe3d6;
   --hd: #217346; --hd-ink: #fff; --hd-m: #cfe6d7; --fx-bg: #fafafa; --fx-ink: #444;
   --gut: #f3f3f3; --gut-ink: #777; --rule: #d4d4d4; --todo: #ffeb9c; --todo-ink: #9c5700;
-  --note: #fff9c4; --note-b: #c9b200; --seg: #e2efda; --ring: rgba(33,115,70,.2); --dim: rgba(0,0,0,.35);
+  --note: #fff9c4; --note-b: #c9b200; --pen: #1b4fb5; --seg: #e2efda; --ring: rgba(33,115,70,.2); --dim: rgba(0,0,0,.35);
   --av-l: 42%; --av-s: 45%; --av-ink: #fff; --tile-ink: #fff;
   --f-ui: "Carlito", Calibri, Arial, sans-serif; --f-num: "Carlito", Calibri, Arial, sans-serif;
   --mark-tile: #217346; --mark-ink: #217346; --mark-mute: #9cc5ad; --mark-hl: #e3a600;
@@ -21,7 +21,7 @@
   --bad: #ff8a7a; --bad-bg: rgba(255,138,122,.08); --accent: #5ee6a8; --accent-ink: #0b1a14; --ok: #12382b; --ok-ink: #5ee6a8; --bar-o: #2a3a55;
   --hd: #182033; --hd-ink: #5ee6a8; --hd-m: #8a93a8; --fx-bg: #121829; --fx-ink: #b9c0d4;
   --gut: #131a2a; --gut-ink: #5d6780; --rule: #263049; --todo: #3a2f12; --todo-ink: #ffd38a;
-  --note: #221d3a; --note-b: #6b5bb0; --seg: #12382b; --ring: rgba(94,230,168,.2); --dim: rgba(0,0,0,.55);
+  --note: #221d3a; --note-b: #6b5bb0; --pen: #8fb3ff; --seg: #12382b; --ring: rgba(94,230,168,.2); --dim: rgba(0,0,0,.55);
   --av-l: 72%; --av-s: 60%; --av-ink: #0f1420; --tile-ink: #0f1420;
   color-scheme: dark;  /* one number face in both themes: swapping it made text jump and grow */
   --mark-tile: #0f1420; --mark-ink: #5ee6a8; --mark-mute: #2f5a52; --mark-hl: #ffd38a;
@@ -35,7 +35,7 @@
   --bad: #ff8a7a; --bad-bg: rgba(255,138,122,.08); --accent: #5ee6a8; --accent-ink: #0b1a14; --ok: #12382b; --ok-ink: #5ee6a8; --bar-o: #2a3a55;
   --hd: #182033; --hd-ink: #5ee6a8; --hd-m: #8a93a8; --fx-bg: #121829; --fx-ink: #b9c0d4;
   --gut: #131a2a; --gut-ink: #5d6780; --rule: #263049; --todo: #3a2f12; --todo-ink: #ffd38a;
-  --note: #221d3a; --note-b: #6b5bb0; --seg: #12382b; --ring: rgba(94,230,168,.2); --dim: rgba(0,0,0,.55);
+  --note: #221d3a; --note-b: #6b5bb0; --pen: #8fb3ff; --seg: #12382b; --ring: rgba(94,230,168,.2); --dim: rgba(0,0,0,.55);
   --av-l: 72%; --av-s: 60%; --av-ink: #0f1420; --tile-ink: #0f1420;
   color-scheme: dark;  /* one number face in both themes: swapping it made text jump and grow */
   --mark-tile: #0f1420; --mark-ink: #5ee6a8; --mark-mute: #2f5a52; --mark-hl: #ffd38a;
@@ -590,6 +590,15 @@ body { padding-top: var(--net-h); }
 .it.game .ic { transition: opacity .18s ease-out, filter .18s ease-out; }
 .it.game.lit { animation: cell .7s ease-out; }
 @keyframes cell { from { background: var(--ok); } to { background: transparent; } }
+/* just filed: initialled across its play button, then the row folds out of the open list */
+.row.leaving { overflow: hidden; pointer-events: none; animation: fold .32s cubic-bezier(.4,0,.2,1) 1.07s both; }
+@keyframes fold { from { max-height: 160px; } to { max-height: 0; opacity: 0; } }
+.leaving .pr .play, .leaving .pr .pill { position: relative; }
+.leaving .signed { opacity: .25; transition: opacity .2s; }
+.sig { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); overflow: visible; }
+.sig path { fill: none; stroke: var(--pen); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1;
+  animation: sign .52s ease-in-out both; }
+@keyframes sign { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .sw-w { min-width: 11ch; text-align: right; }
 .sw i, .sw i::after { transition-duration: .18s; transition-timing-function: cubic-bezier(.3,.7,.4,1); }
 .add-row { font-weight: 700; }
