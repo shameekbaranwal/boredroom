@@ -30,6 +30,9 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release("2026-11-12", "new game: farflung", (
+        "farflung can be filed now: paste your share, and your km out of 500 goes on the board. more km wins.",
+    )),
     Release("2026-11-06", "krillion geo", (
         "krillion's geography pack can be filed now. it isn't a daily, so it counts for the day you play it; share your link so the board plays the same game.",
     )),
