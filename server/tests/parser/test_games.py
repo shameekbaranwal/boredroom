@@ -138,6 +138,17 @@ CASES = {
         "Noillirk 🎈 The Daily Climb · No. 47 · 2,315m\n\n🟩🟩🟨🟥🟩🟦🟩\n\nClimb today's prompts: https://playdaily.org/noillirk",
         dict(puzzle=47, metrics={"distance": 2315}, comment=""),
     )],
+    "farflung": [(
+        "Farflung #39 · 210/500 km\nMiss · Rare · Uncommon · Elusive · Miss\nhttps://farflung.game/s/q7t2ab?e=39",
+        dict(puzzle=39, metrics={"distance": 210}, comment="",
+             fields=[{"name": "pins", "value": ["Miss", "Rare", "Uncommon", "Elusive", "Miss"], "visibility": "detail"}]),
+    ), (
+        "Farflung #41 · 480/500 km\nFarflung · Well known · Common · Miss · Miss",
+        dict(puzzle=41, metrics={"distance": 480}, highlights=["farflung"]),
+    ), (
+        "Farflung #40 · 95/500 km*\nMiss · Common · Miss · Rare · Miss\nhttps://farflung.game/s/z9k3mm?e=40",
+        dict(puzzle=40, metrics={"distance": 95}, extras={"rules_changed": 1}),
+    )],
     "pyragrams": [(
         "Pyragrams: Sat, 10/24/2026 ✅\n🎯 2 🔀 11 🕓 2:23\n       ▪️\n   🟪      🟪\n 🟪  🟪  🟪  🟪\n🟪🟪🟪🟪🟩🟪🟩🟪\n<https://www.pyralinks.com/puzzle/pyragrams>",
         dict(puzzle="2026-10-24", metrics={"moves": 11, "time": 143}, comment=""),
