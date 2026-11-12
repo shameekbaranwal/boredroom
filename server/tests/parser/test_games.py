@@ -134,6 +134,9 @@ CASES = {
     ), (
         "Noillirk: The Daily Climb | No. 46 - 1,548m\n\n🟩🟨🟥🟩🟦🟦🟥\n\nhttps://playdaily.org/noillirk",
         dict(puzzle=46, metrics={"distance": 1548}, fields=[{"name": "grid", "value": ["🟩🟨🟥🟩🟦🟦🟥"], "visibility": "detail"}]),
+    ), (
+        "Noillirk 🎈 The Daily Climb · No. 47 · 2,315m\n\n🟩🟩🟨🟥🟩🟦🟩\n\nClimb today's prompts: https://playdaily.org/noillirk",
+        dict(puzzle=47, metrics={"distance": 2315}, comment=""),
     )],
     "pyragrams": [(
         "Pyragrams: Sat, 10/24/2026 ✅\n🎯 2 🔀 11 🕓 2:23\n       ▪️\n   🟪      🟪\n 🟪  🟪  🟪  🟪\n🟪🟪🟪🟪🟩🟪🟩🟪\n<https://www.pyralinks.com/puzzle/pyragrams>",
