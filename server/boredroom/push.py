@@ -83,6 +83,9 @@ def device_name(ua: str) -> str:
 ENDPOINT = re.compile(r"^https://[a-z0-9.-]+(:\d+)?/\S+$", re.I)
 
 
+PER_DEVICE = 3  # subscriptions kept per person and kind of device ("android · firefox")
+
+
 def subscribe(s: Session, person: Person, b: dict[str, Any], ua: str) -> PushSubscription:
     """Saves this device's subscription. The same endpoint again is the same device; one
     that arrives from someone else (a phone that changed hands) moves to them."""
@@ -98,6 +101,22 @@ def subscribe(s: Session, person: Person, b: dict[str, Any], ua: str) -> PushSub
         s.add(sub)
     sub.person_id, sub.p256dh, sub.auth, sub.failures = person.id, p256dh, auth, 0
     sub.device = device_name(ua)
+    s.flush()
+    # the subscription this one replaced on the same device: the push service may keep
+    # taking pushes for it, so it's dropped here or the device gets every push twice
+    replaces = b.get("replaces")
+    if isinstance(replaces, str) and replaces != endpoint:
+        old = s.scalar(select(PushSubscription).where(PushSubscription.endpoint == replaces,
+                                                      PushSubscription.person_id == person.id))
+        if old is not None:
+            s.delete(old)
+    # and in case a browser still piles them up: a few per person and kind of device
+    same = s.scalars(select(PushSubscription).where(PushSubscription.person_id == person.id,
+                                                    PushSubscription.device == sub.device,
+                                                    PushSubscription.id != sub.id)
+                     .order_by(PushSubscription.created_at.desc(), PushSubscription.id.desc())).all()
+    for extra in same[PER_DEVICE - 1:]:
+        s.delete(extra)
     s.flush()
     return sub
 

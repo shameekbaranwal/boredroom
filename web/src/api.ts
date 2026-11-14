@@ -200,7 +200,7 @@ export const api = {
   nudges: (slug: string, on: boolean) => call<Board>(on ? 'PUT' : 'DELETE', `/boards/${encodeURIComponent(slug)}/nudges`),
   nudge: (slug: string, game: string, on: boolean) => call<Board>(on ? 'PUT' : 'DELETE', `/boards/${encodeURIComponent(slug)}/agenda/${encodeURIComponent(game)}/nudge`),
   devices: () => call<Devices>('GET', '/me/push'),
-  subscribe: (sub: PushSubscriptionJSON) => call<Devices>('PUT', '/me/push', sub),
+  subscribe: (sub: PushSubscriptionJSON & { replaces?: string }) => call<Devices>('PUT', '/me/push', sub),
   unsubscribe: (id: number) => call<Devices>('DELETE', `/me/push/${id}`),
   testPush: () => call<{ sent: number } & Devices>('POST', '/me/push/test'),
   /** Your agenda here in your own order, for the "my order" sort. */

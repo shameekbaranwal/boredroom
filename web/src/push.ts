@@ -34,6 +34,16 @@ const bytes = (b64: string) => {
   return Uint8Array.from(s, c => c.charCodeAt(0))
 }
 const same = (a: ArrayBuffer | null | undefined, b: Uint8Array) => !!a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i])
+// the endpoint this device last gave the server: a new one names it, so the server drops it
+const LAST = 'boredroom.push.endpoint'
+const last = () => { try { return localStorage.getItem(LAST) } catch { return null } }
+/** Hands this device's subscription to the server, naming the one it replaces, if any. */
+async function save(s: PushSubscription, old?: string | null) {
+  const prev = old ?? last()
+  await api.subscribe({ ...s.toJSON(), ...(prev && prev !== s.endpoint ? { replaces: prev } : {}) })
+  try { localStorage.setItem(LAST, s.endpoint) } catch { /* private window */ }
+}
+
 const sub = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() ?? null
 
 /** Looks at this device once a visit: is it subscribed, and with this server's key? A key
@@ -46,11 +56,15 @@ export async function look() {
   if (sp !== 'ok' || !key) { set({ ready: true }); return }
   try {
     let s = await sub()
-    if (s && !same(s.options.applicationServerKey, bytes(key))) {
+    let old: string | null = null
+    // a browser that doesn't say which key it holds (null) isn't a changed key
+    const held = s?.options.applicationServerKey
+    if (s && held && !same(held, bytes(key))) {
+      old = s.endpoint
       await s.unsubscribe()
       s = Notification.permission === 'granted' ? await subscribeHere() : null
     }
-    if (s) await api.subscribe(s.toJSON())  // the server has it, under whoever is signed in now
+    if (s) await save(s, old)  // the server has it, under whoever is signed in now
     set({ on: !!s, ready: true })
   } catch { set({ ready: true }) }
 }
@@ -69,7 +83,7 @@ export async function enable(): Promise<boolean> {
     set({ perm })
     if (perm !== 'granted') return false
     const s = (await sub()) ?? await subscribeHere()
-    await api.subscribe(s.toJSON())
+    await save(s)
     set({ on: true })
     return true
   } catch { return false } finally { set({ busy: false }) }

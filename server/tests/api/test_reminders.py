@@ -78,6 +78,22 @@ def test_devices_subscribe_once_and_move_between_people(push_app):
     assert trent.put("/me/push", {"endpoint": "http://evil/x", "keys": SUB["keys"]}).status_code == 400
 
 
+def test_a_replaced_subscription_is_dropped_and_duplicates_are_capped(push_app):
+    trent, judy = board(push_app, "trent", "judy")
+    ua = {"User-Agent": "Mozilla/5.0 (Android 14; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0"}
+    put = lambda sub: trent.client.put("/api/v1/me/push", json=sub, headers=trent.headers | ua)
+    put(SUB)
+    r = put({**SUB, "endpoint": SUB["endpoint"] + "-2", "replaces": SUB["endpoint"]})
+    assert [d["endpoint"] for d in r.json["devices"]] == [SUB["endpoint"] + "-2"]
+    for i in range(3, 9):  # a browser that never says what it replaced
+        r = put({**SUB, "endpoint": f"{SUB['endpoint']}-{i}"})
+    assert sorted(d["endpoint"] for d in r.json["devices"]) == [f"{SUB['endpoint']}-{i}" for i in (6, 7, 8)]
+    # someone else's endpoint can't be named as replaced
+    judy.put("/me/push", {**SUB, "endpoint": "https://fcm.googleapis.com/fcm/send/judy"})
+    put({**SUB, "endpoint": SUB["endpoint"] + "-9", "replaces": "https://fcm.googleapis.com/fcm/send/judy"})
+    assert len(judy.get("/me/push").json["devices"]) == 1
+
+
 def test_config_offers_the_key_only_when_push_is_set_up(push_app, client):
     assert push_app.test_client().get("/api/v1/config").json["vapid_public_key"] == "BPub"
     assert client.get("/api/v1/config").json["vapid_public_key"] is None
