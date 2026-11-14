@@ -30,6 +30,9 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release("2026-11-14", "new games: mapster, reborder", (
+        "mapster (your drawing, out of 1000) and reborder (four borders, out of 400) can be filed now. more points wins.",
+    )),
     Release("2026-11-12", "new game: farflung", (
         "farflung can be filed now: paste your share, and your km out of 500 goes on the board. more km wins.",
     )),
