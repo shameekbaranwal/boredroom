@@ -149,6 +149,19 @@ CASES = {
         "Farflung #40 · 95/500 km*\nMiss · Common · Miss · Rare · Miss\nhttps://farflung.game/s/z9k3mm?e=40",
         dict(puzzle=40, metrics={"distance": 95}, extras={"rules_changed": 1}),
     )],
+    "mapster": [(
+        "#Mapster #411\nScore: 🥉 742 - Junior Topographer\nI gave Peru my best shot… how well can YOU draw today’s country?\nhttps://mapster.teuteuf.fr/",
+        dict(puzzle=411, metrics={"score": 742}, comment="",
+             fields=[{"name": "medal", "value": "junior topographer", "visibility": "detail"}]),
+    ), (
+        "#Mapster #412\nScore: 🫟 215 - Abstract Art Prize\nApparently my Chad looks like a potato. Can you do better?\nhttps://mapster.teuteuf.fr/\nso close",
+        dict(puzzle=412, metrics={"score": 215}, comment="so close"),
+    )],
+    "reborder": [(
+        "Reborder #320\n🇪🇸🇵🇹 88\n🇨🇦🇺🇸 71\n🇰🇪🇺🇬 40\n🇳🇴🇸🇪 93\nTotal: 292/400 🌍\n\nPlay: https://reborder.app/",
+        dict(puzzle=320, metrics={"score": 292}, comment="",
+             fields=[{"name": "pairs", "value": ["🇪🇸🇵🇹 88", "🇨🇦🇺🇸 71", "🇰🇪🇺🇬 40", "🇳🇴🇸🇪 93"], "visibility": "detail"}]),
+    )],
     "pyragrams": [(
         "Pyragrams: Sat, 10/24/2026 ✅\n🎯 2 🔀 11 🕓 2:23\n       ▪️\n   🟪      🟪\n 🟪  🟪  🟪  🟪\n🟪🟪🟪🟪🟩🟪🟩🟪\n<https://www.pyralinks.com/puzzle/pyragrams>",
         dict(puzzle="2026-10-24", metrics={"moves": 11, "time": 143}, comment=""),
