@@ -2,6 +2,8 @@
 share text filed at the time it was posted, agendas from the games each name played.
 Members claim their placeholder from the board ("that's me"). Re-running files nothing
 twice (repeats are duplicates), and a name someone has claimed files to whoever claimed it.
+Agendas are only ever seeded for placeholders: once a seat is claimed, its agenda is the
+member's own, and a re-run never puts back a game they took off.
 
 Turning a particular chat into messages is the caller's business; nothing here knows
 where they came from."""
@@ -15,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from boredroom import boards, claims, filing
-from boredroom.models import Board, Membership, Person
+from boredroom.models import Agenda, Board, Membership, Person
 from boredroom.parser import REGISTRY
 
 Message = tuple[datetime, str, str, str]  # posted at, name on the board, timezone, text
@@ -56,9 +58,12 @@ def seed(s: Session, board_name: str, msgs: Iterable[Message], chair: str | None
             played[nick].add(e.game)
         stats["unknown"] += len(f.unknown)
     for nick, games in played.items():
+        if seats[nick].kind != "placeholder":
+            continue  # a claimed seat: the agenda is theirs now
         for game in sorted(games):
-            if not REGISTRY[game].ignore:
+            if not REGISTRY[game].ignore and s.get(Agenda, (board.id, seats[nick].id, game)) is None:
                 boards.set_agenda(s, board, seats[nick], game, True)
+                stats["agenda"] += 1  # games put on a placeholder's agenda, so a dry run shows it
     s.flush()
     stats["members"] = len(seats)
     return stats

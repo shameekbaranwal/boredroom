@@ -72,6 +72,21 @@ def test_a_reseed_files_new_messages_to_whoever_claimed_the_seat(db, seat):
     assert sorted(x["puzzle"] for x in a.get("/results").json) == ["106", "108"]
 
 
+def test_a_reseed_leaves_a_claimed_agenda_alone(db, seat):
+    """Once claimed, the agenda is the member's: a re-run doesn't put back what they took off,
+    nor add a game they posted in the chat."""
+    assert seed(db, "soup", HISTORY)["agenda"] == 3  # tara and meera krillion, kabir wiki
+    db.commit()
+    a = seat("tara.k")
+    a.post("/boards/join", {"code": invites.current(db, db.query(Board).one()).code})
+    a.post("/boards/soup/claim", {"username": "tara"})
+    a.delete("/boards/soup/agenda/krillion")
+    stats = seed(db, "soup", HISTORY + [(at(31, 9, 40), "tara", "Asia/Kolkata", WIKI)])
+    db.commit()
+    assert stats["filed"] == 1 and stats["agenda"] == 0
+    assert a.get("/boards/soup").json["you"]["agenda"] == []
+
+
 def test_join_and_claim_in_one_step(db, seat, client):
     seed(db, "soup", HISTORY)
     db.commit()
