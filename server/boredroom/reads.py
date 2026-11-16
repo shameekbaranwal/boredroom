@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .filing import to_parsed
-from .models import Agenda, Board, Membership, Person, Result, Skip, utcnow
+from .models import Agenda, Board, DayOff, Membership, Person, Result, Skip, utcnow
 from .parser import REGISTRY
 from .parser.forward import forward_text
 from .parser.rank import compare, rank
@@ -47,20 +47,37 @@ def _results(s: Session, game_id: str, day: date, people: list[int]) -> list[Res
         Result.withdrawn_at.is_(None))))
 
 
-def tenure(days: set[date], today: date, every: int = 1) -> tuple[int, int, bool]:
+def tenure(days: set[date], today: date, every: int = 1,
+           leave: set[date] | frozenset[date] = frozenset()) -> tuple[int, int, bool]:
     """A streak, in the board's words: (current, longest, at risk). Current counts back
     from `today` if it's filed, else from yesterday, when it's still alive but at risk.
-    A weekly game's puzzles are `every=7` days apart, so its streak counts weeks."""
+    A weekly game's puzzles are `every=7` days apart, so its streak counts weeks.
+    Days on `leave` are stepped over (daily games only): they don't count, nor do they end it."""
+    leave = leave if every == 1 else frozenset()
+
+    def joined(a: date, b: date) -> bool:  # b follows a, or every day between them was leave
+        gap = (b - a).days
+        return gap == every or gap > every and all(a + timedelta(days=i) in leave for i in range(1, gap))
     longest = run = 0
     prev = None
     for d in sorted(days):
-        run = run + 1 if prev is not None and (d - prev).days == every else 1
+        run = run + 1 if prev is not None and joined(prev, d) else 1
         longest, prev = max(longest, run), d
-    end = today if today in days else today - timedelta(days=every)
+    d = today if today in days else today - timedelta(days=every)
     current = 0
-    while end - timedelta(days=current * every) in days:
-        current += 1
+    while d in days or d in leave:
+        current += d in days
+        d -= timedelta(days=every)
     return current, longest, current > 0 and today not in days
+
+
+def leave_days(s: Session, people: list[int]) -> dict[int, set[date]]:
+    """Each person's days on leave (or comp off)."""
+    out: dict[int, set[date]] = {p: set() for p in people}
+    if people:
+        for p, d in s.execute(select(DayOff.person_id, DayOff.day).where(DayOff.person_id.in_(people))):
+            out[p].add(d)
+    return out
 
 
 def _days(s: Session, game_id: str, people: list[int], until: date) -> dict[int, set[date]]:
@@ -109,6 +126,7 @@ def today(s: Session, board: Board, viewer: Person, now: datetime | None = None)
     games = list(s.scalars(select(Agenda.game_id).where(
         Agenda.board_id == board.id, Agenda.person_id == viewer.id)))
     skips = set(s.execute(select(Skip.game_id, Skip.day).where(Skip.person_id == viewer.id)).all())
+    away = leave_days(s, [viewer.id])[viewer.id]
     items = []
     for g in games:
         game = REGISTRY[g]
@@ -121,7 +139,7 @@ def today(s: Session, board: Board, viewer: Person, now: datetime | None = None)
         top = [r for p, r in placed if p == 1]
         my_place = next((_place_label(placed, p) for p, r in placed if r is mine), "")
         current = game.current(now, viewer.tz)
-        run, _, risk = tenure(_days(s, g, [viewer.id], day)[viewer.id], day, game.reset.every)
+        run, _, risk = tenure(_days(s, g, [viewer.id], day)[viewer.id], day, game.reset.every, away)
         items.append({
             "tenure": {"days": run, "at_risk": risk},
             "game": g, "name": game.name, "ranked": game.ranked(), "weekly": game.weekly(), "links": list(game.links),
@@ -194,7 +212,8 @@ def minutes(s: Session, board: Board, viewer: Person, game_id: str, day: date | 
         Result.person_id == viewer.id, Result.game_id == game_id, Result.puzzle_day == day,
         Result.withdrawn_at.is_(None)))
     filed_ids = {r.person_id for r in rows}
-    runs = {p: tenure(ds, day, game.reset.every)[0] for p, ds in _days(s, game_id, list(filed_ids), day).items()}
+    away = leave_days(s, list(filed_ids))
+    runs = {p: tenure(ds, day, game.reset.every, away[p])[0] for p, ds in _days(s, game_id, list(filed_ids), day).items()}
     return {
         "game": game_id, "name": game.name, "ranked": game.ranked(), "weekly": game.weekly(), "day": day.isoformat(),
         "current": day == current_day,
@@ -315,6 +334,7 @@ def review(s: Session, board: Board, viewer: Person, period: str = "today", game
     high = game and REGISTRY[game].metric_def(_key(game)).better == "high"
     least = (MIN_WEEKS if weekly else MIN_PLAYS)[period]
     alltime = _days(s, game, list(nick), current[game]) if game else {}
+    away = leave_days(s, list(nick)) if game else {}
     standings = []
     for p in nick:
         if p not in who and p != viewer.id and not (stat in ("tenure", "longest") and alltime.get(p)):
@@ -329,7 +349,7 @@ def review(s: Session, board: Board, viewer: Person, period: str = "today", game
                     "qualified": x["ranked"] >= least and avg is not None}
         row["_best"] = x["best"][0] if game and x["best"] else None
         if game:  # tenure runs over all time, whatever the period
-            row["tenure"], row["longest"], row["at_risk"] = tenure(alltime.get(p, set()), current[game], REGISTRY[game].reset.every)
+            row["tenure"], row["longest"], row["at_risk"] = tenure(alltime.get(p, set()), current[game], REGISTRY[game].reset.every, away.get(p, set()))
         standings.append(row)
 
     def order(r: dict[str, Any]) -> tuple:

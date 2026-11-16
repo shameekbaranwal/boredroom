@@ -7,6 +7,7 @@ import { Av, Clip, Fx, FxQuery, Ghost, Header, Nav, Overlay, Tile, Trouble, Who,
 import Boards from './Boards'
 import { InstallMemo } from '../install'
 import { NewsMemo } from '../news'
+import { TimeOffMemo } from '../timeoff'
 import { AskMemo } from '../reminders'
 import { shouldAsk, usePush } from '../push'
 import { playLink } from '../opens'
@@ -141,6 +142,7 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
       <FxQuery fn="agenda" tokens={tokens(slug, me.boards, sort, setSort)} />
       <div className="bd">
         <Pasteboard board={board} shared={shared} onFiled={filedNow} back={back ? away : null} onBackDone={() => setAway(null)} />
+        <TimeOffMemo slug={slug} today={today} onTaken={setToday} />
         <NewsMemo />
         {asking ? <AskMemo /> : <InstallMemo onDone={ok => ok && toast('installed. see you on the home screen.')} />}
         {placeholders.length > 0 && !board.you.claimed && (

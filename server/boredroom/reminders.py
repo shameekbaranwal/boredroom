@@ -117,7 +117,7 @@ def reset_nudges(s: Session, now: datetime) -> Iterator[tuple[int, list[str], Pu
         for _, g in picked:
             every = REGISTRY[g].reset.every  # a weekly game's tenure counts weeks
             day = reads.game_day(g, person, now)
-            run, _, risk = reads.tenure(reads._days(s, g, [pid], day)[pid], day, every)
+            run, _, risk = reads.tenure(reads._days(s, g, [pid], day)[pid], day, every, reads.leave_days(s, [pid])[pid])
             if risk and run >= 2:
                 risks.append(f"{run}-{'week' if every == 7 else 'day'}" + ("" if len(picked) == 1 else f" {name(g)}"))
         at, g = picked[0]

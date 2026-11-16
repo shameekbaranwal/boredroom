@@ -10,7 +10,7 @@ from typing import Any
 from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy import func, select
 
-from . import admin, boards, claims, filing, invites, memos, names, news, people, push, reads, throttle
+from . import admin, boards, claims, filing, invites, memos, names, news, people, push, reads, throttle, timeoff
 from . import auth
 from .auth import auth_required, create_guest, valid_tz, USERNAME
 from .errors import fail
@@ -426,9 +426,29 @@ def board_me(slug):
 def board_today(slug):
     board, _ = boards.get_board(g.db, slug, g.person)
     memos.refresh(g.db, board, g.person, clock())
-    out = reads.today(g.db, board, g.person) | {"memos": memos.agenda(g.db, board, g.person, clock())}
+    out = _today(board)
     g.db.commit()
     return jsonify(out)
+
+
+def _today(board) -> dict:
+    """The agenda: today's games, the memos on it, and the time off you could take."""
+    return reads.today(g.db, board, g.person, clock()) | {"memos": memos.agenda(g.db, board, g.person, clock()),
+                                                          "time_off": timeoff.state(g.db, board, g.person, clock())}
+
+
+@api.post("/boards/<slug>/time-off")
+@auth_required
+def take_time_off(slug):
+    """{day: YYYY-MM-DD}: takes the day off, so the tenures it would end carry on."""
+    board, _ = boards.get_board(g.db, slug, g.person)
+    try:
+        day = date.fromisoformat(str(body().get("day", "")))
+    except ValueError:
+        fail(400, "day is a date, YYYY-MM-DD")
+    timeoff.take(g.db, board, g.person, day, clock())
+    g.db.commit()
+    return jsonify(_today(board))
 
 
 @api.put("/boards/<slug>/skips/<game>")
@@ -438,7 +458,7 @@ def skip_game(slug, game):
     board, _ = boards.get_board(g.db, slug, g.person)
     reads.skip(g.db, g.person, game, True, clock())
     g.db.commit()
-    return jsonify(reads.today(g.db, board, g.person, clock()) | {"memos": memos.agenda(g.db, board, g.person, clock())})
+    return jsonify(_today(board))
 
 
 @api.delete("/boards/<slug>/skips/<game>")
@@ -447,7 +467,7 @@ def unskip_game(slug, game):
     board, _ = boards.get_board(g.db, slug, g.person)
     reads.skip(g.db, g.person, game, False, clock())
     g.db.commit()
-    return jsonify(reads.today(g.db, board, g.person, clock()) | {"memos": memos.agenda(g.db, board, g.person, clock())})
+    return jsonify(_today(board))
 
 
 @api.get("/boards/<slug>/meeting")

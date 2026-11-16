@@ -21,7 +21,7 @@ from .filing import to_parsed
 from .models import Agenda, Board, Person, Result, utcnow
 from .parser import REGISTRY
 from .parser.rank import rank
-from .reads import _key, _place_label, _placed, _players, game_day, tenure
+from .reads import _key, _place_label, _placed, _players, game_day, leave_days, tenure
 
 WINDOW = 30  # puzzles back that wins, averages and the strip look at
 RECENT = 20  # results in the activity list
@@ -40,13 +40,14 @@ def member(s: Session, board: Board, viewer: Person, nickname: str, now: datetim
     local = now.astimezone(ZoneInfo(viewer.tz)).date()
     strip = [0] * WINDOW  # results filed on each of the last 30 days (daily games), today last
     per_game, recent = [], []
+    away = leave_days(s, [pid])[pid]
     for g in games:
         G = REGISTRY[g]
         every, cur = G.reset.every, game_day(g, viewer, now)
         mine = list(s.scalars(select(Result).where(
             Result.person_id == pid, Result.game_id == g, Result.withdrawn_at.is_(None),
             Result.puzzle_day.is_not(None), Result.puzzle_day <= cur)))
-        run, longest, at_risk = tenure({r.puzzle_day for r in mine}, cur, every)
+        run, longest, at_risk = tenure({r.puzzle_day for r in mine}, cur, every, away)
         since = cur - timedelta(days=WINDOW * every)
         window = [r for r in mine if r.puzzle_day > since]
         # everyone's results on those puzzles, for the place each took

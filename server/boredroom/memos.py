@@ -97,6 +97,7 @@ class Ledger:
         self._parsed: dict[int, Any] = {}
         self._placed: dict[tuple[str, date], list[tuple[int, Result]]] = {}
         self._days: dict[tuple[str, int], set[date]] = {}
+        self.leave = reads.leave_days(s, list(self.nick))  # days someone was away and kept their tenures
 
     def ranked(self, g: str) -> bool:
         return REGISTRY[g].ranked()
@@ -238,7 +239,7 @@ def tenures(b: Ledger) -> Iterator[Candidate]:
     """A tenure reaching 7, 30, 50, 100 days and every 100 after; one of 7+ days ending."""
     for g, d in b.live():
         for r in b.by.get((g, d), []):
-            run = reads.tenure(b.days(g, r.person_id), d)[0]
+            run = reads.tenure(b.days(g, r.person_id), d, 1, b.leave[r.person_id])[0]
             if run in MILESTONES or run > 100 and run % 100 == 0:
                 yield Candidate(f"tenure:{g}:{r.person_id}:{d}", "tenure", d, [r.person_id],
                                 50 + min(run // 5, 30), g, r.id, {"on": d.isoformat(), "n": run})
@@ -246,9 +247,9 @@ def tenures(b: Ledger) -> Iterator[Candidate]:
         last = gap - timedelta(days=1)
         for pid in b.players[g]:
             days = b.days(g, pid)
-            if gap in days or last not in days:
+            if gap in days or last not in days or gap in b.leave[pid]:
                 continue
-            run = reads.tenure({x for x in days if x <= last}, last)[0]
+            run = reads.tenure({x for x in days if x <= last}, last, 1, b.leave[pid])[0]
             if run >= 7:
                 yield Candidate(f"ended:{g}:{pid}:{last}", "ended", gap + timedelta(days=1), [pid], 60, g,
                                 facts={"on": last.isoformat(), "gap": gap.isoformat(), "n": run})

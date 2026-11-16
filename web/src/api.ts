@@ -35,7 +35,9 @@ export type Memo = {
   text: string; plain: string; number: string; score: { metrics: Record<string, number>; outcome: string } | null
   link: string; about: string[]; me: boolean; dismissed: boolean
 }
-export type Today = { now: string; items: Item[]; memos: Memo[] }
+export type TimeOffOffer = { day: string; kind: 'leave' | 'comp_off'; note: string; left: number; saves: { game: string; name: string; tenure: number }[] }
+export type TimeOff = { per_month: number; left: number; offers: TimeOffOffer[]; taken: { day: string; kind: 'leave' | 'comp_off' }[] }
+export type Today = { now: string; items: Item[]; memos: Memo[]; time_off?: TimeOff }
 export type Meeting = { day: string; today: string; earlier: string | null; memos: Memo[] }
 export type Minutes = {
   game: string; name: string; ranked: boolean; weekly: boolean; day: string; current: boolean; resets_at: string | null
@@ -211,6 +213,7 @@ export const api = {
     Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
   member: (slug: string, nickname: string) => call<MemberPage>('GET', `/boards/${encodeURIComponent(slug)}/members/${encodeURIComponent(nickname)}`),
   today: (slug: string) => call<Today>('GET', `/boards/${encodeURIComponent(slug)}/today`),
+  takeTimeOff: (slug: string, day: string) => call<Today>('POST', `/boards/${encodeURIComponent(slug)}/time-off`, { day }),
   skip: (slug: string, game: string, on: boolean) => call<Today>(on ? 'PUT' : 'DELETE', `/boards/${encodeURIComponent(slug)}/skips/${encodeURIComponent(game)}`),
   minutes: (slug: string, game: string, day?: string) =>
     call<Minutes>('GET', `/boards/${encodeURIComponent(slug)}/minutes/${encodeURIComponent(game)}${day ? `?day=${encodeURIComponent(day)}` : ''}`),

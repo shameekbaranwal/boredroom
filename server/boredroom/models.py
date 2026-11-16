@@ -260,6 +260,28 @@ class Skip(Base):
     skipped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class DayOff(Base):
+    """A day someone was away and kept their tenures: from the monthly allowance (kind
+    "leave"), or a comp off for a day boredroom itself was closed (kind "comp_off").
+    Tenure steps over it: the day doesn't count, but it doesn't end anything either."""
+    __tablename__ = "day_off"
+
+    person_id: Mapped[int] = mapped_column(ForeignKey("person.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), default="leave")
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Closure(Base):
+    """A day the office was closed: boredroom was down, so nobody could file. Everyone may
+    take it as a comp off, for a week after, without touching their leave."""
+    __tablename__ = "closure"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    declared_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class PushSubscription(Base):
     """A device that takes reminders: a browser's web push endpoint and its keys."""
     __tablename__ = "push_subscription"
