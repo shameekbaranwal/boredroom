@@ -527,9 +527,8 @@ function TimeOffArticle({ b, setB, chairing }: Pick<P, "b" | "setB"> & { chairin
   return (
     <div className="art">
       <span className="art-n">article 5</span>
-      <p>each member earns one day of <b>paid time off</b> a month, banked up to three, to keep a tenure through a day they missed. a day the office is closed is a <b>comp off</b> for all, free, for a week.
-        {b.closures.length > 0 && <> closed this month: {b.closures.map((c, i) => <span key={c.day + c.board}>{i ? ', ' : ''}<b>{offDay(c.day)}</b>{c.board ? '' : ' (boredroom was down)'}</span>)}.</>}
-        {!b.closures.length && <> the office has not closed this month.</>}</p>
+      <p>each member earns a day of <b>paid time off</b> a month, up to three, to keep a tenure through a missed day. a day the office is closed is a free <b>comp off</b>.
+        {b.closures.length > 0 && <> closed lately: {b.closures.map((c, i) => <span key={c.day + c.board}>{i ? ', ' : ''}<b>{offDay(c.day)}</b></span>)}.</>}</p>
       {chairing && !pen && <button className="lnk amend" onClick={() => setPen(true)}>close the office ›</button>}
       {chairing && pen && <>
         <div className="closed-days" role="group" aria-label="days the office is closed">
@@ -538,7 +537,7 @@ function TimeOffArticle({ b, setB, chairing }: Pick<P, "b" | "setB"> & { chairin
               {d.getDate() === new Date().getDate() ? 'today' : offDay(k)}
             </button>) })}
         </div>
-        <small className="muted">tap a day to close it; tap again to reopen. comp offs already taken stay taken.</small>
+        <small className="muted">tap a day to close or reopen it.</small>
         <button className="lnk amend" onClick={() => setPen(false)}>done</button>
       </>}
     </div>

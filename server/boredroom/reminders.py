@@ -273,12 +273,12 @@ def lapses(s: Session, now: datetime) -> Iterator[tuple[int, list[str], Push]]:
         kept = [f"{x['name'].lower()} {x['tenure']}" for x in o["saves"]]
         top = o["saves"][0]
         if o["kind"] == "comp_off":
-            title = f"{o['note']} {when}"
-            body = f"a comp off keeps your {'tenure' if len(kept) == 1 else 'tenures'}: {_and(kept)}. it's on the house."
+            title = f"comp off for {when}"
+            body = f"{o['note']}. take it and {_and(kept)} carry on." if len(kept) > 1 else f"{o['note']}. take it and your {top['tenure']}-day {top['name'].lower()} tenure carries on."
         else:
-            title = f"your {top['tenure']}-day {top['name'].lower()} tenure lapsed {when}"
-            more = f" (and {_and(kept[1:])})" if len(kept) > 1 else ""
-            body = f"take {when} as paid time off and it carries on{more}. {bank} {'day' if bank == 1 else 'days'} in the bank."
+            title = f"{top['name'].lower()}: your {top['tenure']}-day tenure lapsed {when}"
+            more = f" (and {len(kept) - 1} more)" if len(kept) > 1 else ""
+            body = f"use a day of paid time off to keep it{more}. {bank} left."
         yield pid, [key], Push(title, body, f"/b/{board.slug}", tag="lapse")
 
 

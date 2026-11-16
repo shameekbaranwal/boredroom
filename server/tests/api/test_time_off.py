@@ -148,7 +148,7 @@ def test_the_meeting_takes_back_the_ending_and_notes_the_day_off(db, ivan):
     assert db.query(Memo).filter_by(kind="ended").count() == 0  # gone, and not said again
     (m,) = db.query(Memo).filter_by(kind="timeoff").all()
     when = f"{yesterday:%a} {yesterday.day} {yesterday:%b}".lower()
-    assert memos.text(m, {p.id: "ivan"}, None) == f"ivan took {when} as paid time off. ivan's 8-day krillion tenure carries on. hr has it on file."
+    assert memos.text(m, {p.id: "ivan"}, None) == f"ivan took paid time off on {when}. ivan's 8-day krillion tenure lives on."
 
 
 def test_kinds_of_push_switch_off(ivan):
@@ -169,8 +169,8 @@ def test_a_morning_push_offers_time_off_for_a_lapse(db, ivan, monkeypatch):
     nine = datetime(NOW.year, NOW.month, NOW.day, 11, 5, tzinfo=IST)
     assert list(reminders.lapses(db, nine - timedelta(hours=1))) == []  # nine o'clock only
     ((pid, keys, push),) = list(reminders.lapses(db, nine))
-    assert pid == p.id and push.title == "your 3-day krillion tenure lapsed yesterday"
-    assert push.body == "take yesterday as paid time off and it carries on. 1 day in the bank."
+    assert pid == p.id and push.title == "krillion: your 3-day tenure lapsed yesterday"
+    assert push.body == "use a day of paid time off to keep it. 1 left."
     assert list(reminders.lapses(db, nine + timedelta(minutes=30))) == []  # once a day
     p.push_off = ["lapse"]
     db.query(PushLog).delete()

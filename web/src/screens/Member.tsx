@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type MemberPage } from '../api'
 import { dayLabel, headline, shiftDay, weekLabel } from '../format'
-import { offDay, offWord } from '../timeoff'
+import { offWord } from '../timeoff'
 import { go } from '../router'
 import { MemoRow } from '../memos'
 import { Av, Fx, Ghost, Header, Nav, Tile, Trouble, useApp, useFresh } from '../ui'
@@ -74,7 +74,7 @@ export default function Member({ slug, nickname }: { slug: string; nickname: str
           </div>
           <div className="key solo">
             <span><i className="on" />darker: more of their {p.daily} daily games filed</span>
-            {offs.size > 0 && <span><i className="off" />time off: {[...offs].map(([d, k]) => `${offDay(d)} (${k === 'pto' ? 'pto' : 'comp off'})`).join(', ')}</span>}
+            {offs.size > 0 && <span><i className="off" />time off</span>}
           </div>
         </div>
 

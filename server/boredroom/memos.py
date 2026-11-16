@@ -749,10 +749,9 @@ def text(m: Memo, nick: dict[int, str], me: int | None) -> str:
     if k == "timeoff":
         on = date.fromisoformat(f["on"])
         when = f"{on:%a} {on.day} {on:%b}".lower()
-        more = f", with {f['more']} more" if f["more"] else ""
-        if f["kind"] == "comp_off":
-            return f"{n(p)} took the comp off for {when}. {pos(p)} {f['n']}-day {game} tenure carries on{more}."
-        return f"{n(p)} took {when} as paid time off. {pos(p)} {f['n']}-day {game} tenure carries on{more}. hr has it on file."
+        more = f" (and {f['more']} more)" if f["more"] else ""
+        what = "the comp off for" if f["kind"] == "comp_off" else "paid time off on"
+        return f"{n(p)} took {what} {when}. {pos(p)} {f['n']}-day {game} tenure{more} lives on."
     if k == "ended":
         return f"{pos(p)} {f['n']}-day {game} tenure ended. a moment of silence."
     if k == "photo":

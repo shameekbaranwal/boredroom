@@ -81,8 +81,8 @@ export function AskMemo() {
 /** Each kind of push you can switch off, on every device: under "this device" while
  *  reminders are on here. Bells (per game) and digests (per board) have their own. */
 const KINDS: { kind: string; name: string; what: string }[] = [
-  { kind: 'lapse', name: 'a lapsed tenure', what: "around 11:00, when a tenure lapsed yesterday and time off could keep it" },
-  { kind: 'update', name: "what's new", what: 'once, when a big release lands' },
+  { kind: 'lapse', name: 'lapsed tenures', what: 'around 11:00, when time off could save one' },
+  { kind: 'update', name: "what's new", what: 'big releases only' },
 ]
 
 export function PushKinds() {

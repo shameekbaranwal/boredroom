@@ -7,7 +7,7 @@ import { Av, Clip, Fx, FxQuery, Ghost, Header, Nav, Overlay, Tile, Trouble, Who,
 import Boards from './Boards'
 import { InstallMemo } from '../install'
 import { NewsMemo } from '../news'
-import { TimeOffMemo } from '../timeoff'
+import { TimeOffMemo, useOffer } from '../timeoff'
 import { AskMemo } from '../reminders'
 import { shouldAsk, usePush } from '../push'
 import { playLink } from '../opens'
@@ -51,6 +51,7 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
   const [away, setAwayState] = useState<Away | null>(readAway)
   const [back, setBack] = useState(() => !!readAway())  // came back from playing: the pasteboard asks for the result
   const now = useNow()
+  const off = useOffer(today)  // hr's card, when time off could keep a tenure
   const asking = shouldAsk(usePush())  // one memo at a time: the ask comes first, for its few days
   const setAway = (a: Away | null) => { writeAway(a); setAwayState(a); if (!a) setBack(false) }
   // an hour old, or already filed: stop asking
@@ -142,9 +143,13 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
       <FxQuery fn="agenda" tokens={tokens(slug, me.boards, sort, setSort)} />
       <div className="bd">
         <Pasteboard board={board} shared={shared} onFiled={filedNow} back={back ? away : null} onBackDone={() => setAway(null)} />
-        <TimeOffMemo slug={slug} today={today} onTaken={setToday} />
-        <NewsMemo />
-        {asking ? <AskMemo /> : <InstallMemo onDone={ok => ok && toast('installed. see you on the home screen.')} />}
+        {/* one card from the office at a time: hr's, when a tenure is at stake, else the rest */}
+        {off.offer
+          ? <TimeOffMemo slug={slug} today={today} offer={off.offer} onDismiss={() => off.dismiss(off.offer!.day)} onTaken={setToday} />
+          : <>
+            <NewsMemo />
+            {asking ? <AskMemo /> : <InstallMemo onDone={ok => ok && toast('installed. see you on the home screen.')} />}
+          </>}
         {placeholders.length > 0 && !board.you.claimed && (
           <button className="more" onClick={() => go(`/b/${slug}/you/register#seats`)}>
             {placeholders.length} imported seats unclaimed · is one of them yours? →

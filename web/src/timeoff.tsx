@@ -31,25 +31,30 @@ export function Bank({ n, of }: { n: number; of: number }) {
   )
 }
 
-export function TimeOffMemo({ slug, today, onTaken }: { slug: string; today: Today; onTaken: (t: Today) => void }) {
-  const { toast, refreshMe } = useApp()
+/** The offer HR's card is showing, if any: the newest one not waved off on this device. */
+export function useOffer(today: Today | null) {
   const [noted, setNoted] = useState(readNoted)
+  const offer = today?.time_off?.offers.find(x => !noted.includes(x.day)) ?? null
+  const dismiss = (day: string) => { const xs = [...noted, day]; writeNoted(xs); setNoted(xs) }
+  return { offer, dismiss }
+}
+
+/** HR's card: the lapsed tenures, one line on what taking the day does, and the bank. */
+export function TimeOffMemo({ slug, today, offer: o, onDismiss, onTaken }:
+  { slug: string; today: Today; offer: TimeOffOffer; onDismiss: () => void; onTaken: (t: Today) => void }) {
+  const { toast, refreshMe } = useApp()
   const [busy, setBusy] = useState(false)
-  const t = today.time_off
-  if (!t) return null
-  const o: TimeOffOffer | undefined = t.offers.find(x => !noted.includes(x.day))
-  if (!o) return null
+  const t = today.time_off!
   const comp = o.kind === 'comp_off'
   const can = comp || t.banked > 0
   const one = o.saves.length === 1
   const day = when(o.day, today.now)
-  const note = () => { const xs = [...noted, o.day]; writeNoted(xs); setNoted(xs) }
   const take = async () => {
     setBusy(true)
     try {
       onTaken(await api.takeTimeOff(slug, o.day))
       refreshMe()
-      toast(`${day === 'yesterday' ? 'yesterday' : offDay(o.day)} is on file as ${offWord(o.kind)}. ${one ? 'tenure' : 'tenures'} kept.`)
+      toast(`${day} is on file as ${offWord(o.kind)}. ${one ? 'tenure' : 'tenures'} kept.`)
     } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
   }
   return (
@@ -61,17 +66,11 @@ export function TimeOffMemo({ slug, today, onTaken }: { slug: string; today: Tod
           <li key={s.game}><span className="to-g">{s.name.toLowerCase()}</span><span className="to-n"><b>{s.tenure}</b> {s.tenure === 1 ? 'day' : 'days'}</span></li>
         ))}
       </ul>
-      <small className="wrap">
-        {comp
-          ? <>{o.note}, so the day is on the house: take it as a comp off and {one ? 'it carries' : 'they carry'} on. it doesn't touch your paid time off.</>
-          : can
-            ? <>take {day} as paid time off and {one ? 'it carries' : 'they carry'} on. the day won't count, but nothing ends.</>
-            : <>no paid time off in the bank: a day comes on the 1st. {one ? 'this one ends' : 'these end'} here.</>}
-      </small>
+      <small>{comp ? `${o.note}, so it's on the house.` : can ? `use a day of paid time off: ${day} won't count, but nothing ends.` : `no paid time off left. the next day comes on the 1st.`}</small>
       <div className="row-a">
         {can && <button className="btn" disabled={busy} onClick={take}>{comp ? 'take the comp off' : 'use a day'}</button>}
-        <button className="lnk" onClick={note}>{can ? 'let it lapse' : 'noted'}</button>
-        {!comp && <span className="to-bank"><Bank n={t.banked} of={t.bank} /><small>{t.banked} of {t.bank} banked</small></span>}
+        <button className="lnk" onClick={onDismiss}>{can ? 'let it lapse' : 'noted'}</button>
+        {!comp && <span className="to-bank"><Bank n={t.banked} of={t.bank} /><small>{t.banked} left</small></span>}
       </div>
     </div>
   )

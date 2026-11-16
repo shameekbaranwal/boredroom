@@ -101,8 +101,8 @@ export function YourFile({ onEditName, closeTo }: { onEditName: () => void; clos
     </div>
 
     <div className="cell">
-      <span className="k">paid time off<small className="muted">keeps a tenure through a day you missed: one day a month, up to three in the bank. a comp off, when the office was closed, is free</small></span>
-      <span className="chip"><Bank n={me.pto} of={3} /> {me.pto} banked</span>
+      <span className="k">paid time off<small className="muted">one a month, up to three. keeps a tenure through a missed day</small></span>
+      <span className="chip"><Bank n={me.pto} of={3} /> {me.pto} left</span>
     </div>
 
     <div className="sec">this device</div>
