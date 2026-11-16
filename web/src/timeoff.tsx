@@ -43,7 +43,7 @@ export function TimeOffMemo({ slug, today, onTaken }: { slug: string; today: Tod
       <b>{comp ? `the office was closed ${offDay(o.day)}.` : `you missed ${and(games)} ${offDay(o.day)}.`}</b>
       <small className="wrap">
         {comp
-          ? <>{o.note || 'boredroom was down'}, so that day's on us. take it as a comp off and your tenures carry on: {and(kept)}. it doesn't touch your leave.</>
+          ? <>{o.note || 'boredroom was down'}, so that day's on us. take it as a comp off and your {o.saves.length === 1 ? 'tenure carries' : 'tenures carry'} on: {and(kept)}. it doesn't touch your leave.</>
           : can
             ? <>take the day as leave and your {o.saves.length === 1 ? 'tenure carries' : 'tenures carry'} on: {and(kept)}. the day itself won't count. {o.left === 1 ? `your last day's leave for ${month(o.day)}.` : `${o.left} days' leave left for ${month(o.day)}.`}</>
             : <>you've taken both days' leave for {month(o.day)}, so {o.saves.length === 1 ? 'that tenure ends' : 'those tenures end'} here: {and(kept)}.</>}
