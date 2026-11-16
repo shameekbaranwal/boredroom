@@ -5,7 +5,8 @@ import { Av, Fx, FxEdit, Header, Nav, goBack, useApp } from '../ui'
 import { setPref, useTheme, type Pref } from '../theme'
 import { GoogleButton } from './SignIn'
 import { useInstall } from '../install'
-import { DeviceReminders } from '../reminders'
+import { DeviceReminders, PushKinds } from '../reminders'
+import { Bank } from '../timeoff'
 import { canChooseOpens, opensIn, setOpensIn, standalone, type Opens } from '../opens'
 import { useUsernameCheck } from '../username'
 import { go } from '../router'
@@ -99,6 +100,11 @@ export function YourFile({ onEditName, closeTo }: { onEditName: () => void; clos
       </div>
     </div>
 
+    <div className="cell">
+      <span className="k">paid time off<small className="muted">keeps a tenure through a day you missed: one day a month, up to three in the bank. a comp off, when the office was closed, is free</small></span>
+      <span className="chip"><Bank n={me.pto} of={3} /> {me.pto} banked</span>
+    </div>
+
     <div className="sec">this device</div>
     <div className="cell">
       <span className="k">appearance</span>
@@ -117,6 +123,7 @@ export function YourFile({ onEditName, closeTo }: { onEditName: () => void; clos
           : <span className="chip">{how === 'ios' ? 'two taps' : 'in the browser'}</span>}
     </div>
     <DeviceReminders />
+    <PushKinds />
     {canChooseOpens() && <OpensIn />}
     <div className="cell">
       <span className="k">sign out<small className="muted">{me.kind === 'guest' ? 'a guest seat is lost for good' : 'sign in again with google any time'}</small></span>

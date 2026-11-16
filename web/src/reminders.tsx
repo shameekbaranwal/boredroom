@@ -77,3 +77,37 @@ export function AskMemo() {
     </div>
   )
 }
+
+/** Each kind of push you can switch off, on every device: under "this device" while
+ *  reminders are on here. Bells (per game) and digests (per board) have their own. */
+const KINDS: { kind: string; name: string; what: string }[] = [
+  { kind: 'lapse', name: 'a lapsed tenure', what: "around 11:00, when a tenure lapsed yesterday and time off could keep it" },
+  { kind: 'update', name: "what's new", what: 'once, when a big release lands' },
+]
+
+export function PushKinds() {
+  const { me, refreshMe, toast } = useApp()
+  const p = usePush()
+  const [off, setOff] = useState<string[] | null>(null)
+  if (!p.ready || !p.on) return null
+  const now = off ?? me.push_off ?? []
+  const flip = async (kind: string, name: string) => {
+    const next = now.includes(kind) ? now.filter(k => k !== kind) : [...now, kind]
+    setOff(next)
+    try { await api.updateMe({ push_off: next }); await refreshMe(); setOff(null); toast(next.includes(kind) ? `no pushes for ${name}.` : `pushes for ${name} are on.`) }
+    catch (e) { setOff(null); toast((e as Error).message) }
+  }
+  return <>
+    {KINDS.map(k => {
+      const on = !now.includes(k.kind)
+      return (
+        <div key={k.kind} className="cell sub-cell">
+          <span className="k">{k.name}<small className="muted">{k.what}</small></span>
+          <button className={`sw${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={`pushes for ${k.name}`} onClick={() => flip(k.kind, k.name)}>
+            <span className="sw-w">{on ? 'on' : 'off'}</span><i aria-hidden="true" />
+          </button>
+        </div>
+      )
+    })}
+  </>
+}

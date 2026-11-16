@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from . import claims, invites, names
+from . import claims, invites, names, timeoff
 from .errors import fail
 from .models import Agenda, Board, BoardGame, Invite, Membership, Paste, Person, Result, utcnow
 from .parser import REGISTRY
@@ -212,6 +212,7 @@ def board_json(s: Session, board: Board, m: Membership) -> dict[str, Any]:
                     for bg in sorted(board.library, key=lambda b: b.game_id)],
     }
     out["leaving"] = leaving_json(s, board, m.person)
+    out["closures"] = timeoff.board_closures(s, board, utcnow())
     inv = invites.current(s, board, m.person)  # each member hands out their own
     out["invite"] = {"code": inv.code, "expires_at": inv.expires_at.isoformat() if inv.expires_at else None}
     return out

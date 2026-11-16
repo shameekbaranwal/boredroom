@@ -921,3 +921,21 @@ html { overscroll-behavior-y: contain; }
 .rel-you blockquote::before { content: "you wrote: "; font-style: normal; }
 .rel-you p { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--ink); }
 .rel-you-s { font-size: 12.5px; color: var(--muted); }
+
+/* time off: hr's card, the bank, days off on a member's strip, the bylaws' closed days */
+.timeoff .to-saves { list-style: none; margin: 2px 0; padding: 0; display: grid; border-top: 1px dashed var(--note-b); }
+.timeoff .to-saves li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--note-b); font-size: 14.5px; }
+.timeoff .to-g::before { content: "◆"; color: var(--accent); margin-right: 8px; font-size: 11px; }
+.timeoff .to-n { font: 13px "IBM Plex Mono", ui-monospace, monospace; color: var(--muted); }
+.timeoff .to-n b { font-size: 14px; color: var(--ink); }
+.timeoff .to-bank { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.timeoff .to-bank small { font-size: 12px; }
+.bank { display: inline-flex; gap: 3px; vertical-align: middle; }
+.bank i { width: 10px; height: 10px; border-radius: 2px; outline: 1px solid var(--muted); outline-offset: -1px; }
+.bank i.on { background: var(--accent); outline-color: var(--accent); }
+.strip i.off, .key i.off { background: repeating-linear-gradient(135deg, var(--accent) 0 2px, transparent 2px 5px); opacity: .7; outline: 0; }
+.closed-days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.closed-days button { font: 12.5px "IBM Plex Mono", ui-monospace, monospace; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); }
+.closed-days button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.closed-days button:disabled { opacity: .55; }
+.cell.sub-cell .k { padding-left: 12px; border-left: 2px solid var(--line); }

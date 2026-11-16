@@ -4,7 +4,7 @@ import { lost, net, reached, set, type Away } from './net'
 
 export type Kind = 'guest' | 'account' | 'placeholder'
 export type BoardRef = { slug: string; name: string; nickname: string; role: string }
-export type Me = { username: string; kind: Kind; tz: string; email: string | null; agenda_sort: string | null; reset_clock: boolean; paste_check: boolean; boards: BoardRef[]
+export type Me = { username: string; kind: Kind; tz: string; email: string | null; agenda_sort: string | null; reset_clock: boolean; paste_check: boolean; push_off: string[]; pto: number; boards: BoardRef[]
   news: (Release & { for_you?: string }) | null }  // the latest release, while it's news to you; or one that answered your note
 /** A release's notes (what's new). Its id is the day it went out. */
 export type Release = { id: string; title: string; notes: string[]; major: boolean }
@@ -35,8 +35,10 @@ export type Memo = {
   text: string; plain: string; number: string; score: { metrics: Record<string, number>; outcome: string } | null
   link: string; about: string[]; me: boolean; dismissed: boolean
 }
-export type TimeOffOffer = { day: string; kind: 'leave' | 'comp_off'; note: string; left: number; saves: { game: string; name: string; tenure: number }[] }
-export type TimeOff = { per_month: number; left: number; offers: TimeOffOffer[]; taken: { day: string; kind: 'leave' | 'comp_off' }[] }
+export type DayOffKind = 'pto' | 'comp_off'
+export type TimeOffOffer = { day: string; kind: DayOffKind; note: string; saves: { game: string; name: string; tenure: number }[] }
+export type TimeOff = { banked: number; per_month: number; bank: number; offers: TimeOffOffer[]; taken: { day: string; kind: DayOffKind }[] }
+export type Closed = { day: string; board: boolean; note: string }
 export type Today = { now: string; items: Item[]; memos: Memo[]; time_off?: TimeOff }
 export type Meeting = { day: string; today: string; earlier: string | null; memos: Memo[] }
 export type Minutes = {
@@ -50,6 +52,7 @@ export type Board = {
   members: Member[]
   library: { game: string; name: string; rules: Record<string, unknown>; players: number; removable: boolean }[]
   leaving: Leaving
+  closures: Closed[]  // the office's closed days this past month: the board's and boredroom's
 }
 /** What leaving a board would do. */
 export type Leaving = { slug: string; name: string; chair: boolean; claimed: { nickname: string; results: number } | null; heir: string | null; alone: boolean }
@@ -78,7 +81,8 @@ export type MemberGame = { game: string; name: string; ranked: boolean; weekly: 
 export type MemberResult = { game: string; name: string; weekly: boolean; day: string; puzzle: string; outcome: 'solved' | 'failed' | 'played'
   metrics: Record<string, number>; highlights: string[]; late: boolean; place: string; of: number; filed_at: string }
 export type MemberPage = { nickname: string; me: boolean; role: string; joined_at: string; today: string; games: MemberGame[]
-  daily: number; strip: number[]; present: number; wins: number; recent: MemberResult[]; memos: Memo[] }
+  daily: number; strip: number[]; present: number; wins: number; recent: MemberResult[]; memos: Memo[]
+  time_off: { day: string; kind: DayOffKind }[] }
 /** A google sign-in: `merged` says what a guest seat brought into an account that already existed. */
 export type SignedIn = { token: string; created: boolean; merged: { results: number; boards: number } | null; me: Me }
 export type ReviewQuery = { period: Period; game?: string | null; stat?: string | null; vs?: string | null }
@@ -181,7 +185,7 @@ export const api = {
   config: () => call<{ google_client_id: string | null; environment: string; vapid_public_key: string | null }>('GET', '/config'),
   games: () => call<Game[]>('GET', '/games'),
   me: () => call<Me>('GET', '/me'),
-  updateMe: (b: Partial<{ tz: string; username: string; agenda_sort: string | null; reset_clock: boolean; paste_check: boolean }>) => call<Me>('PATCH', '/me', b),
+  updateMe: (b: Partial<{ tz: string; username: string; agenda_sort: string | null; reset_clock: boolean; paste_check: boolean; push_off: string[] }>) => call<Me>('PATCH', '/me', b),
   guest: (username?: string) => call<{ token: string; me: Me }>('POST', '/guests', { username, tz: tz() }),
   google: (credential: string) => call<SignedIn>('POST', '/auth/google', { credential, tz: tz() }),
   signOut: () => call<{ signed_out: boolean }>('POST', '/auth/signout'),
@@ -193,6 +197,7 @@ export const api = {
   invite: (code: string) => call<Invite>('GET', `/invites/${encodeURIComponent(code)}`),
   join: (code: string, claim?: string) => call<Board>('POST', '/boards/join', { code, claim }),
   board: (slug: string) => call<Board>('GET', `/boards/${encodeURIComponent(slug)}`),
+  closeOffice: (slug: string, day: string, on: boolean) => call<Board>(on ? 'PUT' : 'DELETE', `/boards/${encodeURIComponent(slug)}/closures/${day}`),
   rename: (slug: string, name: string) => call<Board>('PATCH', `/boards/${encodeURIComponent(slug)}`, { name }),
   retireInvites: (slug: string) => call<{ retired: number; board: Board }>('DELETE', `/boards/${encodeURIComponent(slug)}/invites`),
   dropGame: (slug: string, game: string) => call<Board>('DELETE', `/boards/${encodeURIComponent(slug)}/library/${encodeURIComponent(game)}`),

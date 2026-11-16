@@ -1,59 +1,85 @@
 """Time off: keeping a tenure through a day you missed.
 
-Everyone has PER_MONTH days' leave a calendar month. A day's leave covers yesterday, the
-puzzle that closed last, and only a day it would save a tenure on. Tenure steps over a
-day on leave: it doesn't count, and it doesn't end anything (reads.tenure).
+Paid time off (pto): everyone earns a day each month they're here, from the month they
+joined, and unused days carry over, BANK at most. A day of pto covers yesterday, the
+puzzle that closed last, and only a day it would save a tenure on.
 
-A day the office was closed (boredroom was down: a Closure) is a comp off instead: free,
-and open for COMP_OFF_FOR days after, whichever puzzle has closed since.
+Comp off: a day the office was closed is free, and open for COMP_OFF_FOR after, whichever
+puzzle has closed since. The office closes for everyone when boredroom was down
+(scripts/close.py), or for one board when its chair calls it (a Closure with a board).
 
-Time off is yours, not a board's: results are filed once for every board, so the tenures it
-keeps are kept everywhere. Weekly games have a week to play and take no leave."""
+Tenure steps over a day off: it doesn't count, and it doesn't end anything
+(reads.tenure). Time off is yours, not a board's: results are filed once for every
+board, so the tenures it keeps are kept everywhere. Weekly games have a week to play and
+take no time off."""
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import any_, func, select
+from sqlalchemy import any_, select
 from sqlalchemy.orm import Session
 
 from . import reads
 from .errors import fail
-from .models import Agenda, Board, Closure, DayOff, Memo, Person, utcnow
+from .models import Agenda, Board, Closure, DayOff, Membership, Memo, Person, utcnow
 from .parser import REGISTRY
 
-PER_MONTH = 2
+PER_MONTH = 1  # days of pto earned a month
+BANK = 3  # the most that carries over
 COMP_OFF_FOR = timedelta(days=7)
+CHAIR_BACK = 6  # a chair may close today or one of the six days before
 
 
-def _month(d: date) -> tuple[date, date]:
-    first = d.replace(day=1)
-    return first, (first + timedelta(days=32)).replace(day=1)
+def _next_month(d: date) -> date:
+    return (d.replace(day=1) + timedelta(days=32)).replace(day=1)
 
 
-def left(s: Session, person: Person, on: date) -> int:
-    """Days' leave left in the month of `on`."""
-    a, b = _month(on)
-    used = s.scalar(select(func.count()).select_from(DayOff).where(
-        DayOff.person_id == person.id, DayOff.kind == "leave", DayOff.day >= a, DayOff.day < b))
-    return max(0, PER_MONTH - (used or 0))
+def local_today(person: Person, now: datetime) -> date:
+    return now.astimezone(ZoneInfo(person.tz)).date()
 
 
-def _closures(s: Session, now: datetime) -> dict[date, str]:
+def banked(s: Session, person: Person, now: datetime) -> int:
+    """Days of pto in the bank: one a month since you joined, less what you took, at most BANK."""
+    today = local_today(person, now)
+    used = Counter(d.replace(day=1) for d in s.scalars(select(DayOff.day).where(
+        DayOff.person_id == person.id, DayOff.kind == "pto")))
+    m = min(person.created_at.astimezone(ZoneInfo(person.tz)).date(), today).replace(day=1)
+    bal = 0
+    while m <= today:
+        bal = max(0, min(BANK, bal + PER_MONTH) - used[m])
+        m = _next_month(m)
+    return bal
+
+
+def _boards(s: Session, person: Person) -> list[int]:
+    return list(s.scalars(select(Membership.board_id).where(Membership.person_id == person.id, Membership.left_at.is_(None))))
+
+
+def closures(s: Session, person: Person, now: datetime) -> dict[date, Closure]:
+    """The closed days open to you as a comp off: everyone's, and your boards'."""
     since = (now - COMP_OFF_FOR).date() - timedelta(days=1)
-    return {c.day: c.note for c in s.scalars(select(Closure).where(Closure.day >= since))}
+    rows = s.scalars(select(Closure).where(Closure.day >= since, (Closure.board_id.is_(None)) | (
+        Closure.board_id.in_(_boards(s, person)))).order_by(Closure.board_id.is_not(None), Closure.id))
+    out: dict[date, Closure] = {}
+    for c in rows:
+        out.setdefault(c.day, c)  # boredroom's own closure first, then the first board's
+    return out
 
 
-def _saves(s: Session, board: Board, person: Person, day: date, now: datetime,
-           away: set[date]) -> list[tuple[str, int]]:
-    """[(game, tenure it would keep)] for the daily games on your agenda here that a day
-    off on `day` would save: the tenure runs longer with it than without."""
+def _daily(s: Session, board: Board, person: Person) -> list[str]:
+    return [g for g in s.scalars(select(Agenda.game_id).where(Agenda.board_id == board.id, Agenda.person_id == person.id))
+            if g in REGISTRY and not REGISTRY[g].weekly() and not REGISTRY[g].ignore]
+
+
+def saves(s: Session, games: list[str], person: Person, day: date, now: datetime,
+          away: set[date]) -> list[tuple[str, int]]:
+    """[(game, tenure it would keep)] for the daily `games` that a day off on `day` would
+    save: the tenure runs longer with it than without. Longest first."""
     out = []
-    for g in s.scalars(select(Agenda.game_id).where(Agenda.board_id == board.id, Agenda.person_id == person.id)):
-        game = REGISTRY.get(g)
-        if game is None or game.weekly() or game.ignore:
-            continue
+    for g in games:
         cur = reads.game_day(g, person, now)
         if day >= cur:
             continue
@@ -67,57 +93,65 @@ def _saves(s: Session, board: Board, person: Person, day: date, now: datetime,
     return sorted(out, key=lambda x: (-x[1], x[0]))
 
 
-def _yesterdays(s: Session, board: Board, person: Person, now: datetime) -> set[date]:
-    """The day before each daily game's current one: what a day's leave may cover."""
-    out = set()
-    for g in s.scalars(select(Agenda.game_id).where(Agenda.board_id == board.id, Agenda.person_id == person.id)):
-        game = REGISTRY.get(g)
-        if game is not None and not game.weekly():
-            out.add(reads.game_day(g, person, now) - timedelta(days=1))
+def _yesterdays(games: list[str], person: Person, now: datetime) -> set[date]:
+    """The day before each daily game's current one: what pto may cover."""
+    return {reads.game_day(g, person, now) - timedelta(days=1) for g in games}
+
+
+def _note(s: Session, c: Closure) -> str:
+    if c.note:
+        return c.note
+    if c.board_id is None:
+        return "boredroom was down"
+    m = s.get(Membership, (c.board_id, c.declared_by)) if c.declared_by else None
+    return f"{m.nickname if m else 'the chair'} closed the {s.get(Board, c.board_id).name} office"
+
+
+def offers(s: Session, board: Board, person: Person, now: datetime) -> list[dict[str, Any]]:
+    """What you could take now: [{day, kind: pto|comp_off, note, saves: [{game, name, tenure}]}],
+    newest first."""
+    games = _daily(s, board, person)
+    away = reads.leave_days(s, [person.id])[person.id]
+    closed = closures(s, person, now)
+    yesterdays = _yesterdays(games, person, now)
+    out = []
+    for day in sorted((set(closed) | yesterdays) - away, reverse=True):
+        kept = saves(s, games, person, day, now, away)
+        if kept:
+            out.append({"day": day.isoformat(), "kind": "comp_off" if day in closed else "pto",
+                        "note": _note(s, closed[day]) if day in closed else "",
+                        "saves": [{"game": g, "name": REGISTRY[g].name, "tenure": n} for g, n in kept]})
     return out
 
 
 def state(s: Session, board: Board, person: Person, now: datetime | None = None) -> dict[str, Any]:
-    """For the agenda: leave left this month, and what you could take now.
-    offers: [{day, kind: leave|comp_off, note, saves: [{game, name, tenure}], left}]."""
+    """For the agenda: your bank of pto, what you could take now, and your recent days off."""
     now = now or utcnow()
-    away = reads.leave_days(s, [person.id])[person.id]
-    closed = _closures(s, now)
-    offers = []
-    for day in sorted((set(closed) | _yesterdays(s, board, person, now)) - away, reverse=True):
-        comp = day in closed
-        if not comp and day not in _yesterdays(s, board, person, now):
-            continue
-        saves = _saves(s, board, person, day, now, away)
-        if not saves:
-            continue
-        offers.append({"day": day.isoformat(), "kind": "comp_off" if comp else "leave",
-                       "note": closed.get(day, ""), "left": left(s, person, day),
-                       "saves": [{"game": g, "name": REGISTRY[g].name, "tenure": n} for g, n in saves]})
-    today = now.astimezone(ZoneInfo(person.tz)).date()
-    recent = sorted((d for d in away if d >= today - timedelta(days=7)), reverse=True)
-    kinds = dict(s.execute(select(DayOff.day, DayOff.kind).where(DayOff.person_id == person.id, DayOff.day.in_(recent))).all()) if recent else {}
-    return {"per_month": PER_MONTH, "left": left(s, person, today), "offers": offers,
-            "taken": [{"day": d.isoformat(), "kind": kinds[d]} for d in recent]}
+    today = local_today(person, now)
+    recent = s.scalars(select(DayOff).where(DayOff.person_id == person.id, DayOff.day >= today - timedelta(days=30))
+                       .order_by(DayOff.day.desc())).all()
+    return {"banked": banked(s, person, now), "per_month": PER_MONTH, "bank": BANK,
+            "offers": offers(s, board, person, now),
+            "taken": [{"day": d.day.isoformat(), "kind": d.kind} for d in recent]}
 
 
 def take(s: Session, board: Board, person: Person, day: date, now: datetime | None = None) -> DayOff:
-    """Takes `day` off: a comp off if the office was closed then, else a day's leave."""
+    """Takes `day` off: a comp off if the office was closed then, else a day of pto."""
     now = now or utcnow()
     if s.get(DayOff, (person.id, day)) is not None:
-        fail(409, "you're already on leave that day")
+        fail(409, "you already had that day off")
+    games = _daily(s, board, person)
     away = reads.leave_days(s, [person.id])[person.id]
-    if not _saves(s, board, person, day, now, away):
+    if not saves(s, games, person, day, now, away):
         fail(409, "nothing to keep: no tenure of yours ends on that day")
-    if day in _closures(s, now):
+    if day in closures(s, person, now):
         kind = "comp_off"
-    elif day in _yesterdays(s, board, person, now):
-        if left(s, person, day) <= 0:
-            fail(409, f"you've taken both days' leave for {day:%B}" if PER_MONTH == 2
-                 else f"no leave left for {day:%B}")
-        kind = "leave"
+    elif day in _yesterdays(games, person, now):
+        if banked(s, person, now) <= 0:
+            fail(409, "no paid time off in the bank. a day comes each month.")
+        kind = "pto"
     else:
-        fail(409, "leave covers yesterday only")
+        fail(409, "paid time off covers yesterday only")
     row = DayOff(person_id=person.id, day=day, kind=kind, taken_at=now)
     s.add(row)
     # the meeting may already have reported a tenure ending that day; it didn't
@@ -128,10 +162,38 @@ def take(s: Session, board: Board, person: Person, day: date, now: datetime | No
     return row
 
 
-def close(s: Session, day: date, note: str = "") -> Closure:
-    """Declares `day` closed (boredroom was down): everyone may take it as a comp off."""
-    row = s.get(Closure, day) or Closure(day=day)
+def close(s: Session, day: date, note: str = "", board: Board | None = None, by: Person | None = None) -> Closure:
+    """Closes the office on `day`: for everyone (boredroom was down), or for `board`."""
+    bid = board.id if board else None
+    row = s.scalar(select(Closure).where(Closure.day == day, Closure.board_id.is_(None) if bid is None
+                                         else Closure.board_id == bid))
+    if row is None:
+        row = Closure(day=day, board_id=bid, declared_by=by.id if by else None)
+        s.add(row)
     row.note = note
-    s.add(row)
     s.flush()
     return row
+
+
+def board_closures(s: Session, board: Board, now: datetime) -> list[dict[str, Any]]:
+    """The board's closed days of the last month, and boredroom's, newest first, for the bylaws."""
+    since = (now - timedelta(days=30)).date()
+    rows = s.scalars(select(Closure).where(Closure.day >= since, (Closure.board_id == board.id) | Closure.board_id.is_(None))
+                     .order_by(Closure.day.desc()))
+    return [{"day": c.day.isoformat(), "board": c.board_id is not None, "note": _note(s, c)} for c in rows]
+
+
+def chair_close(s: Session, board: Board, chair: Person, day: date, on: bool, now: datetime | None = None) -> None:
+    """The chair closes the board's office on `day` (today or the six before), or reopens it.
+    Comp offs already taken stay taken."""
+    now = now or utcnow()
+    today = local_today(chair, now)
+    if not today - timedelta(days=CHAIR_BACK) <= day <= today:
+        fail(400, "the chair closes today or one of the six days before")
+    if on:
+        close(s, day, "", board, chair)
+    else:
+        row = s.scalar(select(Closure).where(Closure.day == day, Closure.board_id == board.id))
+        if row is not None:
+            s.delete(row)
+        s.flush()

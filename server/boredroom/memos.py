@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from . import reads
 from .errors import fail
 from .filing import to_parsed
-from .models import Agenda, Board, Memo, MemoDismissal, Person, Result, utcnow
+from .models import Agenda, Board, DayOff, Memo, MemoDismissal, Person, Result, utcnow
 from .parser import REGISTRY
 from .parser.rank import compare
 
@@ -49,7 +49,7 @@ GLYPH = {"takeover": "▲", "pip": "▼", "record": "♛", "pb": "★", "highlig
          "ended": "◇", "photo": "≈", "comeback": "↗", "missed": "✗", "precedent": "§", "run": "⇈",
          "coup": "↯", "jinx": "∥", "unanimous": "⊜", "sweep": "◉", "rumour": "◌", "buzzer": "◷",
          "night": "☾", "milestone": "№", "quorum": "⊞", "usual": "↻", "commendation": "✪", "rivalry": "⇄",
-         "earnings": "∆", "attendance": "▣", "champion": "♜", "fixture": "▦", "lastcall": "◔"}
+         "earnings": "∆", "attendance": "▣", "champion": "♜", "fixture": "▦", "lastcall": "◔", "timeoff": "☂"}
 # the agenda only carries the big news; everything is in the meeting
 ON_AGENDA = {"takeover", "record", "pb", "highlight", "tenure", "ended", "precedent", "run", "coup", "sweep",
              "rumour", "milestone", "commendation", "attendance", "champion", "fixture", "lastcall"}
@@ -253,6 +253,28 @@ def tenures(b: Ledger) -> Iterator[Candidate]:
             if run >= 7:
                 yield Candidate(f"ended:{g}:{pid}:{last}", "ended", gap + timedelta(days=1), [pid], 60, g,
                                 facts={"on": last.isoformat(), "gap": gap.isoformat(), "n": run})
+
+
+@rule
+def time_off(b: Ledger) -> Iterator[Candidate]:
+    """Someone took a day off and kept a tenure: the meeting notes it, the day they took it."""
+    since = b.now - timedelta(days=2)
+    rows = b.s.scalars(select(DayOff).where(DayOff.person_id.in_(list(b.nick)), DayOff.taken_at >= since)) if b.nick else []
+    for d in rows:
+        kept = []
+        for g in b.games:
+            if d.person_id not in b.players.get(g, set()):
+                continue
+            days, cur = b.days(g, d.person_id), b.current[g]
+            with_ = reads.tenure(days, cur, 1, b.leave[d.person_id])[0]
+            if with_ > reads.tenure(days, cur, 1, b.leave[d.person_id] - {d.day})[0]:
+                kept.append((with_, g))
+        if not kept:
+            continue
+        n, g = max(kept)
+        tz = ZoneInfo(b.tz.get(d.person_id) or b.viewer.tz)
+        yield Candidate(f"timeoff:{d.person_id}:{d.day}", "timeoff", d.taken_at.astimezone(tz).date(), [d.person_id], 40, g,
+                        facts={"on": d.day.isoformat(), "kind": d.kind, "n": n, "more": len(kept) - 1})
 
 
 @rule
@@ -724,6 +746,13 @@ def text(m: Memo, nick: dict[int, str], me: int | None) -> str:
         return f"{game}: {f['h']} from {_names(names)}{f', {gloss}' if gloss else ''}."
     if k == "tenure":
         return f"{pos(p)} {f['n']}-day tenure on {game}. the board notes the commitment."
+    if k == "timeoff":
+        on = date.fromisoformat(f["on"])
+        when = f"{on:%a} {on.day} {on:%b}".lower()
+        more = f", with {f['more']} more" if f["more"] else ""
+        if f["kind"] == "comp_off":
+            return f"{n(p)} took the comp off for {when}. {pos(p)} {f['n']}-day {game} tenure carries on{more}."
+        return f"{n(p)} took {when} as paid time off. {pos(p)} {f['n']}-day {game} tenure carries on{more}. hr has it on file."
     if k == "ended":
         return f"{pos(p)} {f['n']}-day {game} tenure ended. a moment of silence."
     if k == "photo":

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type Board, type Member } from '../api'
+import { offDay } from '../timeoff'
 import { left } from '../format'
 import { go, query, usePath } from '../router'
 import { Av, Fx, FxEdit, Ghost, Header, Nav, Tile, Trouble, Weekly, Who, goBack, sendOn, useApp, useFresh, useNow } from '../ui'
@@ -494,9 +495,10 @@ function Bylaws({ b, setB }: P) {
         <span className="art-n">article 4</span>
         <p>the chair is held by <b>{chair?.username === me.username ? 'you' : chair?.nickname ?? 'no one'}</b>{chair?.kind === 'placeholder' ? ', an unissued seat' : ''}.{heir && <> should the chair resign, it passes to the longest-serving member: <b>{heir.username === me.username ? 'you' : heir.nickname}</b>.</>}</p>
       </div>
+      <TimeOffArticle b={b} setB={setB} chairing={chairing} />
       {open.length > 0 && (
         <div className="art">
-          <span className="art-n">article 5</span>
+          <span className="art-n">article 6</span>
           <p>seats imported from the chat wait for their owners: <b>{open.length}</b>. each member may claim one.</p>
           <button className="lnk amend" onClick={() => go(`/b/${b.slug}/you/register#seats`)}>see the seats ›</button>
         </div>
@@ -504,6 +506,43 @@ function Bylaws({ b, setB }: P) {
       <div className="sub wrap">{chairing ? 'you hold the chair: amend, add or take off above.' : 'only the chair amends the bylaws.'}</div>
     </div>
   </>
+}
+
+/** Article 5: time off, and the chair's pen for closing the office on a day (today or the
+ *  six before): the board's members may take it as a comp off. */
+function TimeOffArticle({ b, setB, chairing }: Pick<P, "b" | "setB"> & { chairing: boolean }) {
+  const { toast } = useApp()
+  const [pen, setPen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const closed = new Set(b.closures.filter(c => c.board).map(c => c.day))
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - i); return d })
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const flip = async (day: string) => {
+    if (busy) return
+    setBusy(true)
+    const on = !closed.has(day)
+    try { setB(await api.closeOffice(b.slug, day, on)); toast(on ? `the office is closed ${offDay(day)}. members may take it as a comp off.` : `the office is open again ${offDay(day)}.`) }
+    catch (e) { toast((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="art">
+      <span className="art-n">article 5</span>
+      <p>each member earns one day of <b>paid time off</b> a month, banked up to three, to keep a tenure through a day they missed. a day the office is closed is a <b>comp off</b> for all, free, for a week.
+        {b.closures.length > 0 && <> closed this month: {b.closures.map((c, i) => <span key={c.day + c.board}>{i ? ', ' : ''}<b>{offDay(c.day)}</b>{c.board ? '' : ' (boredroom was down)'}</span>)}.</>}
+        {!b.closures.length && <> the office has not closed this month.</>}</p>
+      {chairing && !pen && <button className="lnk amend" onClick={() => setPen(true)}>close the office ›</button>}
+      {chairing && pen && <>
+        <div className="closed-days" role="group" aria-label="days the office is closed">
+          {days.map(d => { const k = iso(d); return (
+            <button key={k} className={closed.has(k) ? 'on' : ''} aria-pressed={closed.has(k)} disabled={busy} onClick={() => flip(k)}>
+              {d.getDate() === new Date().getDate() ? 'today' : offDay(k)}
+            </button>) })}
+        </div>
+        <small className="muted">tap a day to close it; tap again to reopen. comp offs already taken stay taken.</small>
+        <button className="lnk amend" onClick={() => setPen(false)}>done</button>
+      </>}
+    </div>
+  )
 }
 
 /** Adding a game to the board: the whole catalogue, searched in the formula bar. Adding one

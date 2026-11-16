@@ -9,8 +9,9 @@ from typing import Any
 
 from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy import func, select
+from sqlalchemy.orm import object_session
 
-from . import admin, boards, claims, filing, invites, memos, names, news, people, push, reads, throttle, timeoff
+from . import admin, boards, claims, filing, invites, memos, names, news, people, push, reads, reminders, throttle, timeoff
 from . import auth
 from .auth import auth_required, create_guest, valid_tz, USERNAME
 from .errors import fail
@@ -41,7 +42,8 @@ def me_json(p: Person) -> dict[str, Any]:
     live = [m for m in p.memberships if m.left_at is None]
     return {
         "username": p.username, "kind": p.kind, "tz": p.tz, "email": p.email, "agenda_sort": p.agenda_sort,
-        "reset_clock": p.reset_clock, "paste_check": p.paste_check,
+        "reset_clock": p.reset_clock, "paste_check": p.paste_check, "push_off": sorted(p.push_off or []),
+        "pto": timeoff.banked(object_session(p), p, clock() or utcnow()),  # days of paid time off in the bank
         "boards": [{"slug": m.board.slug, "name": m.board.name, "nickname": m.nickname, "role": m.role}
                    for m in sorted(live, key=lambda m: m.board.name)],
         "news": news.card(p),  # the agenda's "what's new" card
@@ -204,6 +206,11 @@ def update_me():
         if not isinstance(b["reset_clock"], bool):
             fail(400, "reset_clock is true or false")
         g.person.reset_clock = b["reset_clock"]
+    if "push_off" in b:  # the kinds of push you've switched off, on every device
+        v = b["push_off"]
+        if not isinstance(v, list) or not all(isinstance(x, str) and x in reminders.SWITCHABLE for x in v):
+            fail(400, f"push_off lists kinds of push: {', '.join(reminders.SWITCHABLE)}")
+        g.person.push_off = sorted(set(v))
     if "paste_check" in b:  # a paste shows what the clerk read and waits for save, or files at once
         if not isinstance(b["paste_check"], bool):
             fail(400, "paste_check is true or false")
@@ -449,6 +456,37 @@ def take_time_off(slug):
     timeoff.take(g.db, board, g.person, day, clock())
     g.db.commit()
     return jsonify(_today(board))
+
+
+def _day_arg(day: str):
+    try:
+        return date.fromisoformat(day)
+    except ValueError:
+        fail(400, "day is a date, YYYY-MM-DD")
+
+
+@api.put("/boards/<slug>/closures/<day>")
+@auth_required
+def close_office(slug, day):
+    """The chair closes the board's office on a day: its members may take it as a comp off.
+    DELETE reopens it."""
+    b, m = boards.get_board(g.db, slug, g.person)
+    if m.role != "chair":
+        fail(403, "only the chair can close the office")
+    timeoff.chair_close(g.db, b, g.person, _day_arg(day), True, clock())
+    g.db.commit()
+    return jsonify(boards.board_json(g.db, b, m))
+
+
+@api.delete("/boards/<slug>/closures/<day>")
+@auth_required
+def reopen_office(slug, day):
+    b, m = boards.get_board(g.db, slug, g.person)
+    if m.role != "chair":
+        fail(403, "only the chair can reopen the office")
+    timeoff.chair_close(g.db, b, g.person, _day_arg(day), False, clock())
+    g.db.commit()
+    return jsonify(boards.board_json(g.db, b, m))
 
 
 @api.put("/boards/<slug>/skips/<game>")

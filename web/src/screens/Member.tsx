@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type MemberPage } from '../api'
-import { dayLabel, headline, weekLabel } from '../format'
+import { dayLabel, headline, shiftDay, weekLabel } from '../format'
+import { offDay, offWord } from '../timeoff'
 import { go } from '../router'
 import { MemoRow } from '../memos'
 import { Av, Fx, Ghost, Header, Nav, Tile, Trouble, useApp, useFresh } from '../ui'
@@ -40,6 +41,7 @@ export default function Member({ slug, nickname }: { slug: string; nickname: str
   const byUse = [...p.games].sort((a, b) => b.played - a.played || a.name.localeCompare(b.name))
   const shownGames = allGames ? byUse : byUse.slice(0, GAMES)
   const shownRecent = allRecent ? p.recent : p.recent.slice(0, RECENT)
+  const offs = new Map((p.time_off ?? []).map(d => [d.day, d.kind] as const))  // days off, kept tenures through them
   const running = p.games.filter(g => !g.weekly).sort((a, b) => b.tenure - a.tenure)[0]
 
   return (
@@ -64,9 +66,16 @@ export default function Member({ slug, nickname }: { slug: string; nickname: str
         <div className="sec">last 30 days</div>
         <div className="strip-row">
           <div className="strip solo" aria-label="last 30 days">
-            {p.strip.map((c, i) => <i key={i} className={c ? 'on' : ''} style={c ? { opacity: 0.3 + 0.7 * Math.min(1, c / Math.max(1, p.daily)) } : undefined} title={`${c} filed`} />)}
+            {p.strip.map((c, i) => {
+              const off = !c && offs.get(shiftDay(p.today, i - p.strip.length + 1))
+              return <i key={i} className={c ? 'on' : off ? 'off' : ''} style={c ? { opacity: 0.3 + 0.7 * Math.min(1, c / Math.max(1, p.daily)) } : undefined}
+                title={off ? offWord(off) : `${c} filed`} />
+            })}
           </div>
-          <div className="key solo"><span><i className="on" />darker: more of their {p.daily} daily games filed</span></div>
+          <div className="key solo">
+            <span><i className="on" />darker: more of their {p.daily} daily games filed</span>
+            {offs.size > 0 && <span><i className="off" />time off: {[...offs].map(([d, k]) => `${offDay(d)} (${k === 'pto' ? 'pto' : 'comp off'})`).join(', ')}</span>}
+          </div>
         </div>
 
         <div className="sec">game by game</div>

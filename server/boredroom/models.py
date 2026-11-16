@@ -36,6 +36,7 @@ class Person(Base):
     agenda_sort: Mapped[str | None] = mapped_column(String(20))  # "resets:first"; none is the usual
     news_seen: Mapped[str | None] = mapped_column(String(20))  # the newest release they've read (news.py)
     reset_clock: Mapped[bool] = mapped_column(Boolean, default=False)  # resets as a clock time, not time left
+    push_off: Mapped[list[str]] = mapped_column(ARRAY(String(20)), default=list)  # kinds of push switched off (reminders.SWITCHABLE)
     paste_check: Mapped[bool] = mapped_column(Boolean, default=True)  # a paste shows what was read before it's filed
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -261,24 +262,29 @@ class Skip(Base):
 
 
 class DayOff(Base):
-    """A day someone was away and kept their tenures: from the monthly allowance (kind
-    "leave"), or a comp off for a day boredroom itself was closed (kind "comp_off").
+    """A day someone was away and kept their tenures: paid time off (kind "pto", one day
+    a month, banked up to three), or a comp off for a day the office was closed ("comp_off").
     Tenure steps over it: the day doesn't count, but it doesn't end anything either."""
     __tablename__ = "day_off"
 
     person_id: Mapped[int] = mapped_column(ForeignKey("person.id", ondelete="CASCADE"), primary_key=True)
     day: Mapped[date] = mapped_column(Date, primary_key=True)
-    kind: Mapped[str] = mapped_column(String(10), default="leave")
+    kind: Mapped[str] = mapped_column(String(10), default="pto")
     taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Closure(Base):
-    """A day the office was closed: boredroom was down, so nobody could file. Everyone may
-    take it as a comp off, for a week after, without touching their leave."""
+    """A day the office was closed: boredroom was down (no board: everyone), or a board's
+    chair called it. Whoever it covers may take it as a comp off, for a week after,
+    without touching their paid time off."""
     __tablename__ = "closure"
+    __table_args__ = (UniqueConstraint("board_id", "day"),)
 
-    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    board_id: Mapped[int | None] = mapped_column(ForeignKey("board.id", ondelete="CASCADE"))
     note: Mapped[str] = mapped_column(String(200), default="")
+    declared_by: Mapped[int | None] = mapped_column(ForeignKey("person.id", ondelete="SET NULL"))
     declared_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -305,7 +311,7 @@ class PushLog(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     person_id: Mapped[int] = mapped_column(ForeignKey("person.id", ondelete="CASCADE"))
     key: Mapped[str] = mapped_column(String(200))  # "reset:krillion:2026-11-01", "digest:soup:2026-11-01"
-    kind: Mapped[str] = mapped_column(String(12))  # reset | digest | update | reply | test
+    kind: Mapped[str] = mapped_column(String(12))  # reset | lapse | digest | update | reply | announce | test
     status: Mapped[str] = mapped_column(String(12), default="sending")  # sending | sent | failed
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 

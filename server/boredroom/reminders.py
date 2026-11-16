@@ -1,10 +1,16 @@
 """Reminders: what to push, and the scheduler that pushes it.
 
-Two kinds, both for people with at least one device that takes pushes:
+The kinds, all for people with at least one device that takes pushes:
   reset   a game you switched the nudge on for (on your agenda), unfiled, an hour before
           it resets. Games resetting within half an hour of it come along in the same push.
   digest  each board's evening digest, at 20:00 your time, on unless you switch it off:
           one memo, where you stand on the week, how many games are open. No news, no push.
+
+  lapse   a late-morning push, at 11:00 your time, when a tenure lapsed yesterday and time off
+          could keep it (paid time off in the bank, or a comp off for a closed day).
+  update  a major release, once, in your daytime in its first few days.
+Lapse and update pushes can each be switched off (Person.push_off); resets have their
+bells and digests their per-board switch.
 
 Every push is written to push_log under a key ("reset:krillion:2026-11-01") before it's
 sent, and the key is unique per person: a crash mid-send loses a nudge, never doubles one.
@@ -15,7 +21,7 @@ import logging
 import random
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Iterator
 from zoneinfo import ZoneInfo
 
@@ -24,7 +30,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from . import memos, news, reads
+from . import memos, news, reads, timeoff
 from .config import Config
 from .models import (Agenda, Board, Feedback, Membership, Memo, Person, PushLog, PushSubscription, Result, SchedulerState, Skip,
                      utcnow)
@@ -36,6 +42,8 @@ log = logging.getLogger(__name__)
 EVERY = timedelta(minutes=30)  # the scheduler's tick
 LEAD = timedelta(minutes=60)  # a nudge goes out this long before the reset
 GROUP = timedelta(minutes=30)  # games resetting this soon after it ride along
+SWITCHABLE = ("lapse", "update")  # kinds of push anyone can switch off, in Person.push_off
+LAPSE_AT = 11  # the morning push about yesterday's lapse, your time: after the 09:30–10:30 IST resets of games on new york time
 DIGEST_AT = 20  # the evening digest's hour, in your timezone; sent in the hour that follows
 LOCK = 0x626F7265  # "bore": the scheduler's advisory lock; it's per database, so stage and production don't meet
 KEEP = timedelta(days=30)
@@ -225,6 +233,8 @@ def updates(s: Session, now: datetime) -> Iterator[tuple[int, list[str], Push]]:
         return
     for pid in _pushable(s):
         person = s.get(Person, pid)
+        if "update" in (person.push_off or []):
+            continue
         if news.unseen(person) is None or now.astimezone(ZoneInfo(person.tz)).hour not in DAYTIME:
             continue
         if any(f.reply_release == r.id for f in news.replies(s, person)):
@@ -234,6 +244,42 @@ def updates(s: Session, now: datetime) -> Iterator[tuple[int, list[str], Push]]:
             continue
         rest = f" and {len(r.notes) - 1} more under what's new." if len(r.notes) > 1 else ""
         yield pid, [key], Push(f"new in boredroom: {r.title}", (r.notes[0] if r.notes else "") + rest, "/news", tag="update")
+
+
+def lapses(s: Session, now: datetime) -> Iterator[tuple[int, list[str], Push]]:
+    """(person, log keys, push) for the morning push: a tenure of 2+ lapsed yesterday and
+    time off you can take would keep it. One a day, for the board with the most at stake."""
+    for pid in _pushable(s):
+        person = s.get(Person, pid)
+        local = now.astimezone(ZoneInfo(person.tz))
+        if local.hour != LAPSE_AT or "lapse" in (person.push_off or []):
+            continue
+        bank = timeoff.banked(s, person, now)
+        best = None
+        for m in s.scalars(select(Membership).where(Membership.person_id == pid, Membership.left_at.is_(None))):
+            for o in timeoff.offers(s, m.board, person, now):
+                if o["kind"] == "pto" and bank <= 0 or o["saves"][0]["tenure"] < 2:
+                    continue
+                if best is None or o["saves"][0]["tenure"] > best[1]["saves"][0]["tenure"]:
+                    best = (m.board, o)
+        if best is None:
+            continue
+        key = f"lapse:{local.date().isoformat()}"
+        if not _claim(s, pid, "lapse", [key]):
+            continue
+        board, o = best
+        day = date.fromisoformat(o["day"])
+        when = "yesterday" if day == local.date() - timedelta(days=1) else f"{day:%a} {day.day} {day:%b}".lower()
+        kept = [f"{x['name'].lower()} {x['tenure']}" for x in o["saves"]]
+        top = o["saves"][0]
+        if o["kind"] == "comp_off":
+            title = f"{o['note']} {when}"
+            body = f"a comp off keeps your {'tenure' if len(kept) == 1 else 'tenures'}: {_and(kept)}. it's on the house."
+        else:
+            title = f"your {top['tenure']}-day {top['name'].lower()} tenure lapsed {when}"
+            more = f" (and {_and(kept[1:])})" if len(kept) > 1 else ""
+            body = f"take {when} as paid time off and it carries on{more}. {bank} {'day' if bank == 1 else 'days'} in the bank."
+        yield pid, [key], Push(title, body, f"/b/{board.slug}", tag="lapse")
 
 
 def answer(s: Session, f: Feedback, cfg: Config, send: Sender = webpush_sender) -> int:
@@ -254,7 +300,7 @@ def tick(s: Session, cfg: Config, now: datetime | None = None, send: Sender = we
     """One tick's work: every push due now. Returns how many went out."""
     now = now or utcnow()
     sent = 0
-    for source in (reset_nudges, digests, updates):
+    for source in (reset_nudges, lapses, digests, updates):
         for pid, keys, push in list(source(s, now)):
             ok = deliver(s, pid, push, cfg, send)
             _mark(s, pid, keys, "sent" if ok else "failed")

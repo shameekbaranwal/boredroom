@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from . import memos
 from .errors import fail
 from .filing import to_parsed
-from .models import Agenda, Board, Person, Result, utcnow
+from .models import Agenda, Board, DayOff, Person, Result, utcnow
 from .parser import REGISTRY
 from .parser.rank import rank
 from .reads import _key, _place_label, _placed, _players, game_day, leave_days, tenure
@@ -98,4 +98,7 @@ def member(s: Session, board: Board, viewer: Person, nickname: str, now: datetim
         "wins": sum(g["wins"] for g in per_game),
         "recent": recent[:RECENT],
         "memos": memos.about(s, board, viewer, pid, MEMOS),
+        # days off in the strip's window: paid time off or a comp off, kept tenures through them
+        "time_off": [{"day": d.day.isoformat(), "kind": d.kind} for d in s.scalars(select(DayOff).where(
+            DayOff.person_id == pid, DayOff.day > local - timedelta(days=WINDOW)).order_by(DayOff.day.desc()))],
     }
