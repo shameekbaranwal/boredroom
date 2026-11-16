@@ -30,6 +30,12 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release("2026-11-16", "paid time off", (
+        "missed a day? use paid time off and your tenures carry on. one a month, up to three.",
+        "a closed office means a free comp off. sun 15 and mon 16 nov are.",
+        "a push around 11:00 when a tenure lapses. switch it off under you → everywhere.",
+        "chairs can close the office for their board, under the bylaws.",
+    )),
     Release("2026-11-14", "new games: mapster, reborder", (
         "mapster (your drawing, out of 1000) and reborder (four borders, out of 400) can be filed now. more points wins.",
     )),
