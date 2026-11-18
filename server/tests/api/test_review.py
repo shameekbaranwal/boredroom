@@ -89,3 +89,21 @@ def test_tenure_shows_on_the_agenda_minutes_and_review(db, seat):
     assert reads.minutes(db, board, viewer, "krillion", day, now=NOW)["rows"][0]["tenure"] == 4
     r = reads.review(db, board, viewer, "week", game="krillion", stat="tenure", now=NOW)
     assert (r["standings"][0]["tenure"], r["standings"][0]["longest"], r["standings"][0]["place"]) == (4, 4, 1)
+
+
+def test_taking_a_game_off_your_agenda_keeps_your_history_in_the_review(db, seat):
+    """It used to vanish: the standings only counted people with the game on their agenda now."""
+    a = seat("ivan")
+    a.post("/boards", {"name": "soup"})
+    a.put("/boards/soup/agenda/krillion")
+    viewer = db.query(Person).filter_by(username="ivan").one()
+    n = reads.REGISTRY["krillion"].current(NOW, viewer.tz)
+    for back in (1, 2, 3):
+        a.post("/pastes", {"text": KRILLION.format(n=n - back, score=300 + back)})
+    a.delete("/boards/soup/agenda/krillion")
+    db.expire_all()
+    board = db.query(Board).one()
+    r = reads.review(db, board, viewer, "all", game="krillion", stat="best", now=NOW)
+    (me,) = r["standings"]
+    assert me["played"] == 3 and me["best"] == {"score": 303}
+    assert r["record"]["nickname"] == "ivan"

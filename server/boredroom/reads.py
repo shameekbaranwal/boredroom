@@ -275,7 +275,8 @@ def review(s: Session, board: Board, viewer: Person, period: str = "today", game
     back = max(span or 0, STRIP * (7 if weekly else 1))  # alone, a weekly game's strip is 30 weeks
     rows: dict[tuple[str, date], list[Result]] = {}  # the period and the strip's 30 days
     for g in games:
-        q = select(Result).where(Result.game_id == g, Result.person_id.in_(agendas.get(g, set())),
+        # everyone on the board who filed it: taking a game off your agenda doesn't take your history with it
+        q = select(Result).where(Result.game_id == g, Result.person_id.in_(list(nick)),
                                  Result.withdrawn_at.is_(None), Result.puzzle_day <= current[g])
         if span:
             q = q.where(Result.puzzle_day > current[g] - timedelta(days=back))
@@ -401,7 +402,7 @@ def review(s: Session, board: Board, viewer: Person, period: str = "today", game
             mine = next(((p, r) for p, r in placed if r.person_id == viewer.id), None)
             return {
                 "game": g, "name": REGISTRY[g].name, "ranked": REGISTRY[g].ranked(), "day": day.isoformat(),
-                "present": len(rs), "players": len(agendas.get(g, ())),
+                "present": len(rs), "players": len(agendas.get(g, set()) | {r.person_id for r in rs}),
                 "plays": viewer.id in agendas.get(g, ()),
                 "place": _place_label(placed, mine[0]) if mine else None, "filed": mine is not None,
                 "leader": ({"nickname": nick[top[0].person_id] if len(top) == 1 else None, "tied": len(top),
