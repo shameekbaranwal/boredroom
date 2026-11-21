@@ -189,6 +189,7 @@ class GameRequest(Base):
     link: Mapped[str | None] = mapped_column(String(200))
     raw: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    status: Mapped[str] = mapped_column(String(8), default="open")  # open | done | spam: the operator's (ops.py)
 
 
 class Feedback(Base):

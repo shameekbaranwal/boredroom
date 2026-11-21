@@ -1,8 +1,10 @@
 """The operator's console: how boredroom is doing, in one read, and the operator's own
-bookkeeping on notes to the developer (open, done, spam; read or not).
+bookkeeping on two worklists: notes to the developer (open, done, spam; read or not) and
+requests for games boredroom can't read yet (open, done, spam).
 
-    GET  /api/v1/ops                  everything, cached for 30 s (feedback is always fresh)
-    POST /api/v1/ops/feedback/<id>    {"status": "open|done|spam"} or {"seen": true}
+    GET  /api/v1/ops                       everything, cached for 30 s (the two worklists are always fresh)
+    POST /api/v1/ops/feedback/<id>         {"status": "open|done|spam"} or {"seen": true}
+    POST /api/v1/ops/game-requests/<id>    {"status": "open|done|spam"}
 
 Both take `Authorization: Bearer <BOREDROOM_OPS_TOKEN>`; without that setting the routes
 are a plain 404. Nothing here writes anything a player sees: answering a note stays with
@@ -30,7 +32,7 @@ from .parser import REGISTRY
 ops = Blueprint("ops", __name__, url_prefix="/api/v1/ops")
 CACHE_FOR = 30  # seconds
 STATUSES = ("open", "done", "spam")
-FEEDBACK_SHOWN = 20
+CLOSED_SHOWN = 20  # a worklist shows everything open, and this many of the latest done (never spam)
 SOURCES = {"share": "share", "extension": "extension", "paste": "typed"}  # imports aren't counted
 _cache: dict[str, Any] = {}
 _lock = threading.Lock()
@@ -77,7 +79,7 @@ def console():
             hit = (clock_s.monotonic(), stats(g.db, t))
             if not fixed:
                 _cache["stats"] = hit
-    return jsonify({**hit[1], "feedback": feedback(g.db)})
+    return jsonify({**hit[1], "feedback": feedback(g.db), "game_requests": game_requests(g.db)})
 
 
 def stats(s: Session, t: datetime) -> dict[str, Any]:
@@ -102,8 +104,12 @@ def stats(s: Session, t: datetime) -> dict[str, Any]:
     for (filed,) in s.execute(select(Result.filed_at).where(live, Result.filed_at >= midnight)):
         by_hour[filed.astimezone(tz).hour] += 1
 
-    top = s.execute(select(Result.game_id, func.count().label("n")).where(live, Result.filed_at >= week)
-                    .group_by(Result.game_id).order_by(func.count().desc(), Result.game_id).limit(5)).all()
+    def top(since: datetime | None) -> list[dict[str, Any]]:
+        q = select(Result.game_id, func.count().label("n")).where(live)
+        q = q.where(Result.filed_at >= since) if since else q
+        return [{"game": gid, "plays": n} for gid, n in
+                s.execute(q.group_by(Result.game_id).order_by(func.count().desc(), Result.game_id).limit(5))]
+    tops = {"today": top(midnight), "d7": top(week), "all": top(None)}
 
     sources = {"share": 0, "extension": 0, "typed": 0}
     for src, n in s.execute(select(Paste.source, func.count()).join(Result, Paste.id == Result.paste_ids[1])
@@ -126,9 +132,6 @@ def stats(s: Session, t: datetime) -> dict[str, Any]:
 
     sent = dict(s.execute(select(PushLog.kind, func.count()).where(PushLog.created_at >= day, PushLog.status == "sent").group_by(PushLog.kind)).all())
 
-    requests = s.execute(select(GameRequest, Person.username).outerjoin(Person, Person.id == GameRequest.person_id)
-                         .order_by(GameRequest.created_at.desc()).limit(5)).all()
-
     return {
         "release": {"latest": news.LATEST.id, "commit": cfg.commit},
         "people": {"account": kinds.get("account", 0), "guest": kinds.get("guest", 0),
@@ -139,7 +142,8 @@ def stats(s: Session, t: datetime) -> dict[str, Any]:
             "today": results_since(midnight), "d7": results_since(week), "all": results_since(),
             "first": first.isoformat() if first else None,
             "by_hour": by_hour,
-            "top_games_7d": [{"game": gid, "plays": n} for gid, n in top],
+            "top_games": tops,
+            "top_games_7d": tops["d7"],  # the old key, until the console reads top_games
             "sources_7d": sources,
             "best_day_7d": {"username": best[0], "count": best[2], "date": best[1].isoformat()} if best else None,
         },
@@ -153,9 +157,6 @@ def stats(s: Session, t: datetime) -> dict[str, Any]:
                  "failed_24h": s.scalar(select(func.count()).select_from(PushLog).where(PushLog.created_at >= day, PushLog.status == "failed")) or 0,
                  "subscriptions": s.scalar(select(func.count()).select_from(PushSubscription)) or 0,
                  "scheduler_ok": reminders.healthy(s, t) if cfg.scheduler and cfg.push else None},
-        "game_requests": {"open": s.scalar(select(func.count()).select_from(GameRequest)) or 0,
-                          "items": [{"id": r.id, "game": r.name or r.link, "username": who, "created_at": iso(r.created_at)}
-                                    for r, who in requests]},
         "throttle": {"hits_1h": s.scalar(select(func.count()).select_from(ThrottleHit).where(ThrottleHit.at >= t - timedelta(hours=1))) or 0},
         "tenure": longest_tenure(s, t),
     }
@@ -187,11 +188,42 @@ def item(f: Feedback, who: str | None) -> dict[str, Any]:
             "username": who, "replied": f.reply is not None, "reply_read": f.reply_read_at is not None}
 
 
+def worklist(s: Session, model, shape) -> dict[str, Any]:
+    """Everything open, newest first, then the latest done ones. Spam stays out."""
+    q = select(model, Person.username).outerjoin(Person, Person.id == model.person_id).order_by(model.created_at.desc(), model.id.desc())
+    rows = s.execute(q.where(model.status == "open")).all() + s.execute(q.where(model.status == "done").limit(CLOSED_SHOWN)).all()
+    return {"open": s.scalar(select(func.count()).select_from(model).where(model.status == "open")) or 0,
+            "items": [shape(x, who) for x, who in rows]}
+
+
 def feedback(s: Session) -> dict[str, Any]:
-    rows = s.execute(select(Feedback, Person.username).outerjoin(Person, Person.id == Feedback.person_id)
-                     .order_by(Feedback.created_at.desc(), Feedback.id.desc()).limit(FEEDBACK_SHOWN)).all()
-    return {"open": s.scalar(select(func.count()).select_from(Feedback).where(Feedback.status == "open")) or 0,
-            "items": [item(f, who) for f, who in rows]}
+    return worklist(s, Feedback, item)
+
+
+def request_item(r: GameRequest, who: str | None) -> dict[str, Any]:
+    return {"id": r.id, "game": r.name or r.link, "username": who, "created_at": iso(r.created_at), "status": r.status}
+
+
+def game_requests(s: Session) -> dict[str, Any]:
+    return worklist(s, GameRequest, request_item)
+
+
+def status_of(b: Any) -> str:
+    if not isinstance(b, dict) or b.get("status") not in STATUSES:
+        fail(400, 'send {"status": "open|done|spam"}')
+    return b["status"]
+
+
+@ops.post("/game-requests/<int:rid>")
+def game_request_mark(rid: int):
+    status = status_of(request.get_json(silent=True))
+    r = g.db.get(GameRequest, rid)
+    if r is None:
+        fail(404, f"no game request {rid}")
+    r.status = status
+    g.db.commit()
+    who = g.db.scalar(select(Person.username).where(Person.id == r.person_id)) if r.person_id else None
+    return jsonify({"ok": True, "item": request_item(r, who)})
 
 
 @ops.post("/feedback/<int:fid>")

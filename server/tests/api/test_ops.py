@@ -17,7 +17,7 @@ def operator(app, client):
     app.config["BOREDROOM"] = replace(app.config["BOREDROOM"], ops_token=TOKEN)
     ops._cache.clear()
     h = {"Authorization": f"Bearer {TOKEN}"}
-    return lambda: client.get("/api/v1/ops", headers=h), lambda fid, b: client.post(f"/api/v1/ops/feedback/{fid}", headers=h, json=b)
+    return (lambda: client.get("/api/v1/ops", headers=h), lambda fid, b: client.post(f"/api/v1/ops/feedback/{fid}", headers=h, json=b), client)
 
 
 def test_without_a_token_set_there_is_no_console(client):
@@ -34,7 +34,7 @@ def test_the_console_needs_its_token(client, operator):
 
 
 def test_the_console_counts_and_marks_notes(db, seat, operator):
-    get, mark = operator
+    get, mark, _ = operator
     a, b = seat("trent"), seat("judy")
     code = a.post("/boards", {"name": "soup"}).json["invite"]["code"]
     b.post("/boards/join", {"code": code})
@@ -60,3 +60,39 @@ def test_the_console_counts_and_marks_notes(db, seat, operator):
     assert mark(f["id"], {"status": "gone"}).status_code == 400
     assert mark(f["id"], {}).json["ok"] is False
     assert mark(999, {"seen": True}).status_code == 404
+
+
+def test_top_games_for_today_the_week_and_all_time(seat, operator):
+    a = seat("olivia")
+    n = reads.REGISTRY["krillion"].current(datetime.now(timezone.utc), "Asia/Kolkata")
+    a.post("/pastes", {"text": KRILLION.format(n=n, score=100)})
+    r = operator[0]().json["results"]
+    assert r["top_games"] == {w: [{"game": "krillion", "plays": 1}] for w in ("today", "d7", "all")}
+    assert r["top_games_7d"] == r["top_games"]["d7"]
+
+
+def test_game_requests_and_notes_are_worklists(db, seat, person, operator):
+    from boredroom.models import Feedback, GameRequest
+    get, mark, _ = operator
+    p = person("rupert")
+    for k in range(3):
+        db.add(GameRequest(person_id=p.id, name=f"game {k}", raw="..."))
+        db.add(Feedback(person_id=p.id, kind="idea", text=f"note {k}", release="2026-11-16"))
+    db.commit()
+    rq = get().json["game_requests"]
+    assert rq["open"] == 3 and [(x["game"], x["username"], x["status"]) for x in rq["items"]][0] == ("game 2", "rupert", "open")
+
+    ids = [x["id"] for x in rq["items"]]
+    h, c = {"Authorization": f"Bearer {TOKEN}"}, operator[2]
+    r = c.post(f"/api/v1/ops/game-requests/{ids[0]}", headers=h, json={"status": "done"})
+    assert r.json == {"ok": True, "item": {**rq["items"][0], "status": "done"}}
+    assert c.post(f"/api/v1/ops/game-requests/{ids[1]}", headers=h, json={"status": "spam"}).json["ok"]
+    assert c.post(f"/api/v1/ops/game-requests/{ids[2]}", headers=h, json={"status": "nope"}).status_code == 400
+    assert c.post("/api/v1/ops/game-requests/999", headers=h, json={"status": "done"}).status_code == 404
+    rq = get().json["game_requests"]
+    assert rq["open"] == 1 and [x["status"] for x in rq["items"]] == ["open", "done"]  # open first, then done; spam out
+
+    fb = get().json["feedback"]["items"]
+    mark(fb[0]["id"], {"status": "done"})
+    mark(fb[1]["id"], {"status": "spam"})
+    assert [x["status"] for x in get().json["feedback"]["items"]] == ["open", "done"]
