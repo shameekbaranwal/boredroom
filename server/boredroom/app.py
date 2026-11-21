@@ -10,6 +10,7 @@ from sqlalchemy.engine import Engine
 
 from . import errors, invites, preview, reminders
 from .api import api
+from .ops import ops
 from .config import Config
 from .db import make_engine, make_sessionmaker
 from .errors import fail
@@ -80,6 +81,7 @@ def create_app(config: Config | None = None, engine: Engine | None = None) -> Fl
 
     errors.register(app)
     app.register_blueprint(api)
+    app.register_blueprint(ops)
     app.register_blueprint(legal)
     _serve_web(app, Path(config.web_dist), config.environment)
     if config.scheduler and config.push:

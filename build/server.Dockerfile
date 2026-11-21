@@ -21,6 +21,9 @@ COPY server/migrations ./migrations
 COPY server/alembic.ini ./
 COPY server/scripts ./scripts
 COPY --from=web /web/dist ./web
+# last, so a new commit doesn't rebuild the layers above
+ARG BOREDROOM_COMMIT=
+ENV BOREDROOM_COMMIT=$BOREDROOM_COMMIT
 # never root: a hole in the app can't touch the image or the volume mounts as root
 RUN useradd --system --uid 10001 --no-create-home boredroom
 USER boredroom

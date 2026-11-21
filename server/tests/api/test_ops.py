@@ -1,0 +1,62 @@
+from dataclasses import replace
+from datetime import datetime, timezone
+
+import pytest
+
+from boredroom import ops, reads
+
+from .test_review import KRILLION
+
+TOKEN = "a-test-ops-token"
+KEYS = {"release", "people", "active", "results", "boards", "memos", "time_off", "push",
+        "feedback", "game_requests", "throttle", "tenure"}
+
+
+@pytest.fixture
+def operator(app, client):
+    app.config["BOREDROOM"] = replace(app.config["BOREDROOM"], ops_token=TOKEN)
+    ops._cache.clear()
+    h = {"Authorization": f"Bearer {TOKEN}"}
+    return lambda: client.get("/api/v1/ops", headers=h), lambda fid, b: client.post(f"/api/v1/ops/feedback/{fid}", headers=h, json=b)
+
+
+def test_without_a_token_set_there_is_no_console(client):
+    assert client.get("/api/v1/ops", headers={"Authorization": "Bearer anything"}).status_code == 404
+
+
+def test_the_console_needs_its_token(client, operator):
+    r = client.get("/api/v1/ops", headers={"Authorization": "Bearer wrong"})
+    assert r.status_code == 401 and r.json["ok"] is False
+    assert client.post("/api/v1/ops/feedback/1", json={"seen": True}).status_code == 401
+    r = operator[0]()
+    assert r.status_code == 200 and set(r.json) == KEYS
+    assert r.json["tenure"] == {"game": None, "days": 0} and r.json["results"]["best_day_7d"] is None
+
+
+def test_the_console_counts_and_marks_notes(db, seat, operator):
+    get, mark = operator
+    a, b = seat("trent"), seat("judy")
+    code = a.post("/boards", {"name": "soup"}).json["invite"]["code"]
+    b.post("/boards/join", {"code": code})
+    n = reads.REGISTRY["krillion"].current(datetime.now(timezone.utc), "Asia/Kolkata")
+    a.post("/pastes", {"text": KRILLION.format(n=n, score=300)})
+    a.post("/pastes", {"text": KRILLION.format(n=n - 1, score=250)})
+    b.post("/pastes", {"text": KRILLION.format(n=n, score=280)})
+    assert b.post("/feedback", {"kind": "bug", "text": "the agenda jumps", "board": "soup"}).status_code == 201
+
+    o = get().json
+    assert o["people"]["guest"] == 2 and o["active"]["d7"] == 2 and o["boards"] == {"count": 1, "busiest_7d": {"slug": "soup", "results": 3}}
+    r = o["results"]
+    assert (r["d7"], r["all"], r["top_games_7d"], r["sources_7d"]) == (3, 3, [{"game": "krillion", "plays": 3}], {"share": 0, "extension": 0, "typed": 3})
+    assert sum(r["by_hour"]) == r["today"] and len(r["by_hour"]) == 24
+    assert o["tenure"] == {"game": "krillion", "days": 2}
+    (f,) = o["feedback"]["items"]
+    assert o["feedback"]["open"] == 1 and (f["username"], f["status"], f["seen"], f["replied"]) == ("judy", "open", False, False)
+
+    r = mark(f["id"], {"seen": True})
+    assert r.json["ok"] and r.json["item"]["seen"] is True
+    r = mark(f["id"], {"status": "spam"})
+    assert r.json["item"]["status"] == "spam" and get().json["feedback"]["open"] == 0
+    assert mark(f["id"], {"status": "gone"}).status_code == 400
+    assert mark(f["id"], {}).json["ok"] is False
+    assert mark(999, {"seen": True}).status_code == 404

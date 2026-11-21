@@ -22,7 +22,7 @@ if [[ "$IMAGE_TAG" == boredroom:latest && ( "$branch" != master || "$dirty" == 1
   exit 1
 fi
 
-docker build -t "$IMAGE_TAG" -f "$ROOT/build/server.Dockerfile" \
+docker build -t "$IMAGE_TAG" -f "$ROOT/build/server.Dockerfile" --build-arg BOREDROOM_COMMIT="${commit:0:7}" \
   --label boredroom.branch="$branch" --label boredroom.commit="$commit" \
   --label boredroom.dirty="$dirty" --label boredroom.tree="$ROOT" "$ROOT"
 

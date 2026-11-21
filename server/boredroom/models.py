@@ -210,6 +210,9 @@ class Feedback(Base):
     reply_release: Mapped[str | None] = mapped_column(String(20))
     replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reply_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # the operator's bookkeeping (ops.py), never shown to its sender: open | done | spam
+    status: Mapped[str] = mapped_column(String(8), default="open")
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ThrottleHit(Base):

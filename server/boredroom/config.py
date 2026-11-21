@@ -27,6 +27,10 @@ class Config:
     contact_email: str | None = os.environ.get("BOREDROOM_CONTACT_EMAIL") or None
     # the reminder scheduler (every half hour); on in the image, off in tests and dev
     scheduler: bool = os.environ.get("BOREDROOM_SCHEDULER", "off") == "on"
+    # the operator's console (GET /api/v1/ops): a bearer token of its own; unset, it's a 404
+    ops_token: str | None = os.environ.get("BOREDROOM_OPS_TOKEN") or None
+    # the commit the image was built from (build/build-docker-image.sh)
+    commit: str | None = os.environ.get("BOREDROOM_COMMIT") or None
 
     @property
     def push(self) -> bool:
