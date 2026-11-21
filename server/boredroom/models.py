@@ -140,7 +140,7 @@ class Paste(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     person_id: Mapped[int] = mapped_column(ForeignKey("person.id", ondelete="CASCADE"), index=True)
     raw: Mapped[str] = mapped_column(Text)
-    source: Mapped[str] = mapped_column(String(12), default="paste")  # paste | share | import
+    source: Mapped[str] = mapped_column(String(12), default="paste")  # paste | share | extension | import
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

@@ -718,7 +718,8 @@ def _pasted_at(now: datetime) -> datetime:
 @auth_required
 def paste():
     text = _paste_text()
-    source = "share" if body().get("source") == "share" else "paste"  # "import" is internal
+    # "share" from the share sheet, "extension" from the browser extension; "import" is internal
+    source = s if (s := body().get("source")) in ("share", "extension") else "paste"
     f = filing.file_paste(g.db, g.person, text, now=_pasted_at(clock() or utcnow()), source=source)
     g.db.commit()
     return jsonify(f.to_dict()), 201

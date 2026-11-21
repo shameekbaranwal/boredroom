@@ -96,3 +96,11 @@ def test_game_requests_and_notes_are_worklists(db, seat, person, operator):
     mark(fb[0]["id"], {"status": "done"})
     mark(fb[1]["id"], {"status": "spam"})
     assert [x["status"] for x in get().json["feedback"]["items"]] == ["open", "done"]
+
+
+def test_the_console_tells_the_extension_from_a_share(seat, operator):
+    a = seat("peggy")
+    n = reads.REGISTRY["krillion"].current(datetime.now(timezone.utc), "Asia/Kolkata")
+    for k, source in enumerate(("extension", "share", "import", None)):  # "import" is internal: a typed paste
+        a.post("/pastes", {"text": KRILLION.format(n=n - k, score=100), **({"source": source} if source else {})})
+    assert operator[0]().json["results"]["sources_7d"] == {"share": 1, "extension": 1, "typed": 2}
