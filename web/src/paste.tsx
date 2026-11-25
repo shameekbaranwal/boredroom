@@ -24,12 +24,9 @@ export function useClipboard(): [ClipState, (c: ClipState) => void] {
   return [c, setC]
 }
 
-/** Which way the pasteboard leads. Nothing chosen: the hold zone where the clipboard can be
- *  read without a bubble every time, else the box. The choice is per device. */
+/** Which way the pasteboard leads: the hold zone where the clipboard can be read without a
+ *  bubble every time, else the box with a paste button beside it. */
 export type Lead = 'zone' | 'box'
-const LEAD = 'boredroom.paste-lead'
-export const readLead = (): Lead | null => { try { const v = localStorage.getItem(LEAD); return v === 'zone' || v === 'box' ? v : null } catch { return null } }
-export const writeLead = (v: Lead) => { try { localStorage.setItem(LEAD, v) } catch { /* private window */ } }
 export const autoLead = (c: ClipState): Lead => (c === 'granted' || c === 'prompt' ? 'zone' : 'box')
 
 const HOLD_MS = 550

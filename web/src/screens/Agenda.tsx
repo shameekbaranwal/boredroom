@@ -13,7 +13,7 @@ import { shouldAsk, usePush } from '../push'
 import { playLink } from '../opens'
 import { MemoRow } from '../memos'
 import { Dots, useReorder } from '../drag'
-import { HoldZone, autoLead, pasteKey, readLead, useClipboard, writeLead, type Lead } from '../paste'
+import { HoldZone, autoLead, pasteKey, useClipboard } from '../paste'
 import { orderOptions, readSort, sortOptions, sorted, writeSort, type Sort, type SortBy } from '../sort'
 
 const TODO = 8  // open games shown before "n more"
@@ -416,10 +416,8 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
   const ta = useRef<HTMLTextAreaElement>(null)
   const sharedDone = useRef(false)
   const [clip, setClip] = useClipboard()
-  const [lead, setLeadState] = useState<Lead | null>(readLead)
   const [typing, setTyping] = useState(false)  // the hold zone leads, and you asked for the box
-  const shown = clip === 'none' ? 'box' : lead ?? autoLead(clip)
-  const setLead = (v: Lead) => { writeLead(v); setLeadState(v); setTyping(false) }
+  const shown = autoLead(clip)
   const openBox = () => { setTyping(true); setTimeout(() => ta.current?.focus()) }
 
   const read = useCallback(async (t: string, source: 'paste' | 'share' = 'paste') => {
@@ -532,14 +530,10 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
               sub={clip === 'denied' ? 'the clipboard is blocked here, so this opens the box' : `your result comes straight off the clipboard${key ? `. or press ${key}` : ''}`}
               onHeld={clip === 'denied' ? openBox : fromClipboard} />
             {typing || text ? <>{box}{actions ?? <div className="pb-a"><button className="lnk" onClick={() => setTyping(false)}>cancel</button></div>}</>
-              : <div className="pb-a"><button className="btn ghost" onClick={openBox}><b className="keep">Aa</b> type it</button><span className="grow" /><button className="lnk" onClick={() => setLead('box')}>box first instead</button></div>}
+              : <div className="pb-a"><button className="btn ghost" onClick={openBox}>or type it</button></div>}
           </> : <>
             {box}
-            {actions ?? <div className="pb-a">
-              {clip === 'denied' && <span className="sub">long-press the box and pick paste</span>}
-              <span className="grow" />
-              {clip !== 'none' && <button className="lnk" onClick={() => setLead('zone')}>make the hold zone the big one</button>}
-            </div>}
+            {actions ?? (clip === 'denied' && <div className="pb-a"><span className="sub">long-press the box and pick paste</span></div>)}
           </>}
         </>
       })()}

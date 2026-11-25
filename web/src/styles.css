@@ -192,9 +192,7 @@ a { color: var(--accent); }
 .pb.lead svg { margin-top: 0; }
 .pb.lead textarea { padding: 10px 0; }
 .pb-side { flex: none; min-height: 44px; }
-.pb-a .grow { flex: 1; }
 .pb-a .sub { white-space: normal; }
-.btn.ghost b { font-weight: 700; }
 /* hold to paste: holding draws a solid edge round the dashed box, like selecting a cell;
    when the edge closes, the box fills */
 .hz { position: relative; width: 100%; min-height: 112px; border: 1.5px dashed var(--mark-mute); border-radius: 4px; background: var(--mc-on); color: var(--accent);
