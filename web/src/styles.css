@@ -207,7 +207,7 @@ a { color: var(--accent); }
 .hz b { font-size: 19px; } .pb-back + .hz b, .ask .hz b { color: var(--ink); }
 .hz small { font-size: 13px; color: var(--muted); transition: color .22s ease; }
 .hz-edge { position: absolute; inset: -1.5px; width: calc(100% + 3px); height: calc(100% + 3px); pointer-events: none; overflow: visible; }
-.hz-edge rect { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 100 100; stroke-dashoffset: 100; stroke-linecap: round; }
+.hz-edge rect { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 100 100; stroke-dashoffset: 100; stroke-linecap: butt; }
 .hz-edge rect.off { transition: stroke-dashoffset .28s ease-out; }
 .hz.holding, .hz.full { transform: scale(.99); }
 .hz.done { background: var(--accent); color: var(--accent-ink); }
