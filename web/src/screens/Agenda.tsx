@@ -13,6 +13,7 @@ import { shouldAsk, usePush } from '../push'
 import { playLink } from '../opens'
 import { MemoRow } from '../memos'
 import { Dots, useReorder } from '../drag'
+import { HoldZone, autoLead, pasteKey, readLead, useClipboard, writeLead, type Lead } from '../paste'
 import { orderOptions, readSort, sortOptions, sorted, writeSort, type Sort, type SortBy } from '../sort'
 
 const TODO = 8  // open games shown before "n more"
@@ -414,6 +415,12 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
   const [shake, setShake] = useState(false)  // nothing readable: the pasteboard shakes its head
   const ta = useRef<HTMLTextAreaElement>(null)
   const sharedDone = useRef(false)
+  const [clip, setClip] = useClipboard()
+  const [lead, setLeadState] = useState<Lead | null>(readLead)
+  const [typing, setTyping] = useState(false)  // the hold zone leads, and you asked for the box
+  const shown = clip === 'none' ? 'box' : lead ?? autoLead(clip)
+  const setLead = (v: Lead) => { writeLead(v); setLeadState(v); setTyping(false) }
+  const openBox = () => { setTyping(true); setTimeout(() => ta.current?.focus()) }
 
   const read = useCallback(async (t: string, source: 'paste' | 'share' = 'paste') => {
     if (!t.trim()) return
@@ -421,7 +428,7 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
     try {
       // filing at once (you, everywhere: pastes) skips the look; nothing readable still gets one
       const r = me.paste_check ? await api.preview(t) : await api.paste(t, source)
-      if (!r.events.length && !r.unknown.length) { setShake(true); navigator.vibrate?.([10, 40, 10]); setTimeout(() => setShake(false), 400) }
+      if (!r.events.length && !r.unknown.length) { setShake(true); setTimeout(() => setShake(false), 400) }
       if (me.paste_check || (!r.events.length && !r.unknown.length)) { setDraft({ text: t, source, read: r }); setText(''); return }
       setText(''); await filedRef.current(r)
     }
@@ -448,6 +455,33 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
     } finally { setBusy(false) }
   }
 
+  // the clipboard, read for the hold zone or the paste button. blocked: say so, and open the box
+  const fromClipboard = async () => {
+    let t: string
+    try { t = await navigator.clipboard.readText() } catch {
+      if (clip !== 'each') { setClip('denied'); setErr("the clipboard is blocked here. paste into the box instead: long-press it and pick paste.") }
+      openBox(); return
+    }
+    if (!t.trim()) { setErr('your clipboard is empty. copy the share text from the game first.'); return }
+    await read(t)
+  }
+
+  // on a laptop: ctrl+v (⌘v) anywhere on the page files the clipboard, box or no box
+  const readNow = useRef(read)
+  readNow.current = read
+  const drafting = !!draft
+  useEffect(() => {
+    if (drafting) return
+    const onPaste = (e: ClipboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el?.closest?.('textarea, input, select, [contenteditable]')) return
+      const t = e.clipboardData?.getData('text') ?? ''
+      if (t.trim()) { e.preventDefault(); readNow.current(t) }
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  }, [drafting])
+
   useEffect(() => {
     if (shared && !sharedDone.current) { sharedDone.current = true; read(shared, 'share'); history.replaceState(null, '', board ? `/b/${board.slug}` : '/desk') }
   }, [shared, read, board])
@@ -469,26 +503,46 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
 
   return (
     <div className={`pbw${shake ? ' shake' : ''}`}>
-      {!draft && <>
-        <label className={`pb${back && !out ? ' ask' : ''}`}>
-          <Clip />
-          <textarea ref={ta} rows={text.includes('\n') ? Math.min(8, text.split('\n').length) : 1} placeholder={back && !out ? `paste your ${back.name} result` : 'paste a result'} aria-label="paste a result"
-            spellCheck={false} value={text} disabled={busy} className="keep"
-            onChange={e => setText(e.target.value)}
-            onPaste={e => { const t = e.clipboardData.getData('text'); if (t.trim()) { e.preventDefault(); read(t) } }} />
-        </label>
-        {text.trim() && <div className="pb-a"><button className="btn" onClick={() => read(text)} disabled={busy}>read it</button><button className="lnk" onClick={() => setText('')}>clear</button></div>}
-        {!text && back && !out && (
-          <div className="pb-a back" role="status">
-            <span>back from <b>{back.name}</b>?</span>
-            {navigator.clipboard?.readText && <button className="pill todo" onClick={async () => { try { read(await navigator.clipboard.readText()) } catch { ta.current?.focus() } }}>paste it</button>}
-            <button className="lnk" onClick={onBackDone} aria-label="not now">not now</button>
-          </div>
-        )}
-        {!text && !back && navigator.clipboard?.readText && !out && (
-          <div className="pb-a"><button className="lnk" onClick={async () => { try { read(await navigator.clipboard.readText()) } catch { ta.current?.focus() } }}>paste from clipboard</button></div>
-        )}
-      </>}
+      {!draft && (() => {
+        const ask = !!back && !out
+        const key = pasteKey()
+        const box = (
+          <label className={`pb${ask ? ' ask' : ''}${shown === 'box' ? ' lead' : ''}`}>
+            <Clip />
+            <textarea ref={ta} rows={text.includes('\n') ? Math.min(8, text.split('\n').length) : 1} placeholder={ask ? `paste your ${back!.name} result` : 'paste a result'} aria-label="paste a result"
+              spellCheck={false} value={text} disabled={busy} className="keep"
+              onChange={e => setText(e.target.value)}
+              onPaste={e => { const t = e.clipboardData.getData('text'); if (t.trim()) { e.preventDefault(); read(t) } }} />
+            {shown === 'box' && clip !== 'denied' && clip !== 'none' && !text && <button type="button" className="btn pb-side" onClick={fromClipboard} disabled={busy}>paste</button>}
+          </label>
+        )
+        const actions = text.trim()
+          ? <div className="pb-a"><button className="btn" onClick={() => read(text)} disabled={busy}>read it</button><button className="lnk" onClick={() => setText('')}>clear</button></div>
+          : null
+        return <>
+          {ask && (
+            <div className="pb-back" role="status">
+              <span>back from <b>{back!.name}</b>?</span>
+              <button className="lnk" onClick={onBackDone}>not now</button>
+            </div>
+          )}
+          {shown === 'zone' ? <>
+            <HoldZone busy={busy} onRelease={clip !== 'granted'}
+              label={ask ? `hold to paste your ${back!.name} result` : 'hold to paste'}
+              sub={clip === 'denied' ? 'the clipboard is blocked here, so this opens the box' : `your result comes straight off the clipboard${key ? `. or press ${key}` : ''}`}
+              onHeld={clip === 'denied' ? openBox : fromClipboard} />
+            {typing || text ? <>{box}{actions ?? <div className="pb-a"><button className="lnk" onClick={() => setTyping(false)}>cancel</button></div>}</>
+              : <div className="pb-a"><button className="btn ghost" onClick={openBox}><b className="keep">Aa</b> type it</button><span className="grow" /><button className="lnk" onClick={() => setLead('box')}>box first instead</button></div>}
+          </> : <>
+            {box}
+            {actions ?? <div className="pb-a">
+              {clip === 'denied' && <span className="sub">long-press the box and pick paste</span>}
+              <span className="grow" />
+              {clip !== 'none' && <button className="lnk" onClick={() => setLead('zone')}>make the hold zone the big one</button>}
+            </div>}
+          </>}
+        </>
+      })()}
       {err && <div className="err">{err}</div>}
       {held && (
         <div className="cards" style={{ marginTop: 8 }}>

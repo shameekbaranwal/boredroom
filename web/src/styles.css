@@ -180,14 +180,42 @@ a { color: var(--accent); }
 .skip-m p { margin: 0; line-height: 1.45; }
 
 /* back from playing: the paste box asks for that game, one slim line under it */
-.pb.ask svg { color: var(--todo-ink); }
-.pb.ask textarea::placeholder { color: var(--todo-ink); }
-.pb-a.back { font: 13px var(--f-num); color: var(--muted); animation: rise .2s ease-out both; }
-.pb-a.back b { color: var(--todo-ink); }
-.pb-a.back .pill { border-radius: 3px; font-size: 12px; padding: 2px 8px; }
+.pb.ask svg { color: var(--accent); }
+.pb.ask textarea::placeholder { color: var(--ink); }
+/* back from a game: one quiet line over the pasteboard */
+.pb-back { display: flex; gap: 10px; align-items: baseline; font-size: 15px; color: var(--muted); margin-bottom: 10px; animation: rise .2s ease-out both; }
+.pb-back span { flex: 1; min-width: 0; }
+.pb-back b { color: var(--ink); }
+/* the box when it leads: a bordered field with the paste button beside it */
+.pb.lead { border: 1px solid var(--rule); background: var(--bg); padding: 4px 4px 4px 12px; border-radius: 3px; align-items: center; }
+.pb.lead.ask { border-color: var(--accent); }
+.pb.lead svg { margin-top: 0; }
+.pb.lead textarea { padding: 10px 0; }
+.pb-side { flex: none; min-height: 44px; }
+.pb-a .grow { flex: 1; }
+.pb-a .sub { white-space: normal; }
+.btn.ghost b { font-weight: 700; }
+/* hold to paste: holding draws a solid edge round the dashed box, like selecting a cell;
+   when the edge closes, the box fills */
+.hz { position: relative; width: 100%; min-height: 112px; border: 1.5px dashed var(--mark-mute); border-radius: 4px; background: var(--mc-on); color: var(--accent);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px; cursor: pointer; font: inherit;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  transition: background-color .22s ease, color .22s ease, transform .18s ease; }
+.hz:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hz:disabled { cursor: default; }
+.hz > svg:not(.hz-edge) { width: 26px; height: 26px; }
+.hz b { font-size: 19px; } .pb-back + .hz b, .ask .hz b { color: var(--ink); }
+.hz small { font-size: 13px; color: var(--muted); transition: color .22s ease; }
+.hz-edge { position: absolute; inset: -1.5px; width: calc(100% + 3px); height: calc(100% + 3px); pointer-events: none; overflow: visible; }
+.hz-edge rect { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 100 100; stroke-dashoffset: 100; stroke-linecap: round; }
+.hz-edge rect.off { transition: stroke-dashoffset .28s ease-out; }
+.hz.holding, .hz.full { transform: scale(.99); }
+.hz.done { background: var(--accent); color: var(--accent-ink); }
+.hz.done b, .pb-back + .hz.done b { color: var(--accent-ink); }
+.hz.done small { color: var(--accent-ink); opacity: .8; }
 @media (prefers-reduced-motion: reduce) {
   .play, .play::after, .play-x { transition: none; }
-  .play.urg::after, .play.away .play-i, .peek, .pb-a.back { animation: none; }
+  .play.urg::after, .play.away .play-i, .peek, .pb-back { animation: none; }
 }
 .rs.urg { color: var(--todo-ink); font-weight: 700; }
 .av { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 800;
