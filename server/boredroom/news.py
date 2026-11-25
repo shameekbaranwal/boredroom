@@ -30,6 +30,11 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release("2026-11-26", "hold to paste", (
+        "the paste button is a big box now: hold it until its edge closes and your result comes straight off the clipboard.",
+        "on an iphone, or where the clipboard can't be read, the box comes first with a paste button beside it. \"or type it\" is always there.",
+        "on a laptop, ctrl+v (⌘v) anywhere on the agenda files what you copied.",
+    )),
     Release("2026-11-16", "paid time off", (
         "missed a day? use paid time off and your tenures carry on. one a month, up to three.",
         "a closed office means a free comp off. sun 15 and mon 16 nov are.",
