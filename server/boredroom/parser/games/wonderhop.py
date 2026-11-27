@@ -191,9 +191,8 @@ class Wonderhop(Game):
         """The day's result from its four parts (all filed)."""
         r = Result(game="wonderhop", puzzle=puzzle, parser="wonderhop@1")
         r.metric("score", sum(p.metrics.get("score", 0) for p in parts.values()))
-        for part in PARTS:
-            p = parts[part.id]
-            r.detail(part.word.lower(), int(p.metrics.get("score", 0)), "public")
+        r.detail("parts", " · ".join(f"{part.word.lower()} {int(parts[part.id].metrics.get('score', 0))}"
+                                     for part in PARTS), "public")
         tiles = [f"{part.emoji} {parts[part.id].field_value('answers')}" for part in PARTS
                  if parts[part.id].field_value("answers")]
         if len(tiles) == 4:

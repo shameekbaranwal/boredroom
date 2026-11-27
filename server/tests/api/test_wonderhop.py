@@ -26,7 +26,7 @@ def test_full_card_files_four_parts_and_the_whole(db, person):
     w = whole(db, p)
     assert w.metrics == {"score": 1780} and w.raw == DAY and w.puzzle_key == str(N)
     assert {f["name"]: f["value"] for f in w.fields if f["visibility"] == "public"} == {
-        "sky": 470, "abyss": 450, "past": 500, "future": 360}
+        "parts": "sky 470 · abyss 450 · past 500 · future 360"}
 
 
 def test_part_way_has_no_whole_until_the_last_part(db, person):
