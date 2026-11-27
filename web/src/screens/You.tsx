@@ -552,7 +552,7 @@ function AddGame({ b, setB }: P) {
   const [isLit, light] = useMark()
   const [busy, setBusy] = useState('')
   const el = useRef<HTMLInputElement>(null)
-  const [order] = useState(() => Object.values(games).sort((x, y) => x.name.localeCompare(y.name)).map(g => g.id))
+  const [order] = useState(() => Object.values(games).filter(g => !g.part_of).sort((x, y) => x.name.localeCompare(y.name)).map(g => g.id))  // a part comes with its whole
   useEffect(() => { if (matchMedia('(pointer: fine)').matches) el.current?.focus() }, [])
   const lib = new Map(b.library.map(g => [g.game, g]))
   const name = (g: string) => games[g]?.name ?? g

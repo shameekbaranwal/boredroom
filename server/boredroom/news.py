@@ -30,6 +30,11 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release("2026-11-27", "wonderhop", (
+        "wonderhop is on the board: sky, abyss, past and future each get a board of their own, so a score only meets scores from the same part.",
+        "paste one part or your whole day: the \"my day\" card files every part you played in one go.",
+        "file all four and your day counts out of 2,800 on the wonderhop board, with your place on each part beside it. a part-way day is shown, not ranked.",
+    )),
     Release("2026-11-26", "hold to paste", (
         "the paste button is a big box now: hold it until its edge closes and your result comes straight off the clipboard.",
         "on an iphone, or where the clipboard can't be read, the box comes first with a paste button beside it. \"or type it\" is always there.",

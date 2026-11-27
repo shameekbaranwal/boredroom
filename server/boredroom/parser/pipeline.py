@@ -53,6 +53,12 @@ def parse(text: str, now: datetime | None = None, tz: str = "Asia/Kolkata") -> P
         if game_cls.ignore:
             out.ignored.append(game_cls.id)
             continue
+        if game_cls.parts:
+            parts = _explode(game_cls, chunk, ctx)
+            out.results.extend(parts)
+            if not parts:
+                out.unknown.append(Unknown(raw=chunk.strip(), name=game_cls.name, link=(game_cls.links or (None,))[0]))
+            continue
         r = _run(game_cls, chunk, ctx)
         out.results.append(r)
         # a headerless result can hide in what looked like this one's comment
@@ -99,6 +105,23 @@ def _run(game_cls: type[Game], chunk: str, ctx: Context, inferred: bool = False)
     r.comment = block.leftover()
     _check(game_cls, r, ctx)
     return r
+
+
+def _explode(whole: type[Game], chunk: str, ctx: Context) -> list[Result]:
+    """A card of several parts: one result per part played, each checked as its own game.
+    The card is each one's raw text, so "send on" forwards what was pasted."""
+    block = Block(chunk.split("\n"))
+    try:
+        parts = whole().explode(block, ctx)
+    except Exception:  # a recognised header with a body we can't read
+        return []
+    comment = block.leftover()
+    for i, r in enumerate(parts):
+        g = REGISTRY[r.game]
+        r.raw, r.parser = chunk.strip(), f"{g.id}@{g.version}"
+        r.comment = comment if i == 0 else ""
+        _check(g, r, ctx)
+    return parts
 
 
 def _check(g: type[Game], r: Result, ctx: Context) -> None:

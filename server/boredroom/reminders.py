@@ -76,7 +76,9 @@ def _and(xs: list[str]) -> str:
 
 
 def _filed(s: Session, person_id: int, game_id: str, day) -> bool:
-    return s.scalar(select(Result.id).where(Result.person_id == person_id, Result.game_id == game_id,
+    """Filed today; a whole (wonderhop) counts as filed once any of its parts is."""
+    ids = [game_id, *REGISTRY[game_id].parts] if game_id in REGISTRY else [game_id]
+    return s.scalar(select(Result.id).where(Result.person_id == person_id, Result.game_id.in_(ids),
                                             Result.puzzle_day == day, Result.withdrawn_at.is_(None)).limit(1)) is not None
 
 
@@ -99,7 +101,7 @@ def reset_nudges(s: Session, now: datetime) -> Iterator[tuple[int, list[str], Pu
         Agenda.nudge.is_(True), Membership.left_at.is_(None), Agenda.person_id.in_(people)).order_by(Board.slug)).all()
     games: dict[int, dict[str, str]] = {}  # person -> game -> a board it's on
     for pid, g, slug in rows:
-        if g in REGISTRY:
+        if g in REGISTRY and not REGISTRY[g].part_of():  # a part rides on its whole's nudge
             games.setdefault(pid, {}).setdefault(g, slug)
     for pid, gs in games.items():
         person = s.get(Person, pid)

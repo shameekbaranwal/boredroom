@@ -13,7 +13,8 @@ export type Reply = { release: string; kind: 'bug' | 'idea'; text: string; reply
 /** A note to the developer. */
 export type Note = { id: number; kind: 'bug' | 'idea'; text: string; board: string | null; sent_at: string }
 export type Metric = { name: string; kind: string; better: 'high' | 'low'; max: number | null; unit: string | null }
-export type Game = { id: string; name: string; key: string; ranked: boolean; weekly: boolean; links: string[]; play: string | null; ranker: string[]; metrics: Metric[] }
+export type Game = { id: string; name: string; key: string; ranked: boolean; weekly: boolean; links: string[]; play: string | null; ranker: string[]; metrics: Metric[]
+  part_of?: string | null; parts?: string[] }  // a game in parts (wonderhop): each part names its whole
 export type Field = { name: string; value: unknown; visibility: 'public' | 'detail' | 'spoiler' }
 
 export type Row = {
@@ -29,6 +30,9 @@ export type Item = {
   mine: Row | null; tenure: { days: number; at_risk: boolean }
   results: number; board_month: number  // filed by you ever; by the board in the last 30 days
   position: number  // its place in your own order ("my order")
+  // a whole's parts, shown inside its row; so_far: the parts' total while the whole isn't complete
+  parts?: { game: string; name: string; filed: boolean; place: string; present: number; metrics: Record<string, number> | null }[]
+  so_far?: number | null
 }
 export type Memo = {
   id: number; kind: string; glyph: string; day: string; game: string | null
@@ -44,6 +48,9 @@ export type Meeting = { day: string; today: string; earlier: string | null; memo
 export type Minutes = {
   game: string; name: string; ranked: boolean; weekly: boolean; day: string; current: boolean; resets_at: string | null
   open: boolean; rows: Row[]; not_in: string[]
+  // a whole (wonderhop): its parts' boards, and who's part-way through (unranked)
+  parts?: { game: string; name: string; present: number; leader: string | null }[]
+  partway?: { nickname: string; parts: string[]; score: number }[]
 }
 export type Member = { nickname: string; username: string; role: string; kind: Kind; games: number; results: number; joined_at: string }
 export type Board = {

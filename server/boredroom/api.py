@@ -322,6 +322,7 @@ def close_account():
 def games():
     return jsonify([{"id": c.id, "name": c.name, "key": c.key, "ranked": c.ranked(), "weekly": c.weekly(),
                      "links": list(c.links), "play": c.play_url(), "ranker": list(c.ranker),
+                     "part_of": c.part_of(), "parts": list(c.parts),
                      "metrics": [{"name": m.name, "kind": m.kind, "better": m.better, "max": m.max,
                                   "unit": m.unit} for m in c.metrics]}
                     for c in sorted(REGISTRY.values(), key=lambda c: c.name) if not c.ignore])

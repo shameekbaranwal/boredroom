@@ -134,10 +134,56 @@ def file_paste(s: Session, person: Person, text: str, now: datetime | None = Non
         s.flush()
         ev.result_id = row.id
         events.append(ev)
+        if ev.kind in ("filed", "merged"):
+            whole = sync_whole(s, person, r.game, key, now)
+            if whole is not None and whole.kind != "duplicate":
+                events.append(whole)
 
     for u in parsed.unknown:
         s.add(GameRequest(person_id=person.id, name=u.name and u.name[:100], link=u.link and u.link[:200], raw=u.raw))
     return Filing(paste.id, events, [u.to_dict() for u in parsed.unknown], parsed.note)
+
+
+def sync_whole(s: Session, person: Person, game_id: str, key: str, now: datetime) -> Event | None:
+    """Keeps a whole (wonderhop, out of 2,800) in step with its parts: built once all of
+    them are filed for a puzzle, rebuilt when one changes, withdrawn when one is. A day
+    with some parts missing has no whole, so it never ranks against a full one."""
+    whole_id = REGISTRY[game_id].part_of()
+    if whole_id is None:
+        return None
+    whole = REGISTRY[whole_id]
+    rows = {p: _find(s, person, p, key) for p in whole.parts}
+    row = _find(s, person, whole_id, key)
+    if not all(r is not None and r.withdrawn_at is None for r in rows.values()):
+        if row is not None and row.withdrawn_at is None:
+            row.withdrawn_at = now
+        return None
+    parts = {p: to_parsed(r) for p, r in rows.items()}
+    r = whole.whole(parts, key)
+    # the card that had all four on it, if one did; else each part's own card
+    raws = list(dict.fromkeys(x.raw for x in rows.values()))
+    r.raw = next((x for x in raws if all(x == y.raw for y in rows.values())), "\n\n".join(raws))
+    ev = Event(kind="filed", game=whole_id, puzzle=key, confidence=r.confidence,
+               late=any(x.late for x in rows.values()))
+    pastes = sorted({i for x in rows.values() for i in x.paste_ids})
+    if row is None:
+        row = Result(person_id=person.id, game_id=whole_id, puzzle_key=key, late=ev.late,
+                     puzzle_day=next(iter(rows.values())).puzzle_day, filed_at=now, paste_ids=pastes)
+        _apply(row, r)
+        s.add(row)
+    else:
+        same = row.withdrawn_at is None and row.metrics == r.metrics and row.fields == [
+            {"name": f.name, "value": f.value, "visibility": f.visibility} for f in r.fields]
+        ev.kind = "duplicate" if same else "merged"
+        if not same:
+            if row.withdrawn_at is not None or row.metrics != r.metrics:
+                row.amended_at = now
+            _apply(row, r)
+            row.withdrawn_at, row.late = None, ev.late
+        row.paste_ids = pastes
+    s.flush()
+    ev.result_id = row.id
+    return ev
 
 
 def replace(s: Session, person: Person, result_id: int, paste_id: int, now: datetime | None = None) -> Result:
@@ -154,6 +200,7 @@ def replace(s: Session, person: Person, result_id: int, paste_id: int, now: date
             _apply(row, r)
             row.amended_at, row.withdrawn_at = now, None
             row.paste_ids = [*row.paste_ids, paste.id]
+            sync_whole(s, person, row.game_id, row.puzzle_key, now)
             return row
     fail(400, "that paste has no result for this puzzle")
 
@@ -162,7 +209,10 @@ def withdraw(s: Session, person: Person, result_id: int, now: datetime | None = 
     row = s.get(Result, result_id)
     if row is None or row.person_id != person.id:
         fail(404, "no such result")
+    if REGISTRY[row.game_id].parts:
+        fail(400, f"the whole {REGISTRY[row.game_id].name} follows its parts: withdraw one of those")
     row.withdrawn_at = now or utcnow()
+    sync_whole(s, person, row.game_id, row.puzzle_key, row.withdrawn_at)
     return row
 
 

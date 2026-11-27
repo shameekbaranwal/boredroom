@@ -166,6 +166,7 @@ def today(s: Session, board: Board, viewer: Person, now: datetime | None = None)
     month = dict(s.execute(select(Result.game_id, func.count()).where(
         Result.game_id.in_(games), Result.person_id.in_(members), Result.puzzle_day >= since,
         Result.withdrawn_at.is_(None)).group_by(Result.game_id)).all()) if games and members else {}
+    items = _nest_parts(items)
     own = {g: n for n, g in enumerate(my_order(s, board, viewer.id))}
     for i in items:
         i["position"] = own[i["game"]]  # its place in your own order (boards.my_order)
@@ -173,6 +174,28 @@ def today(s: Session, board: Board, viewer: Person, now: datetime | None = None)
         i["board_month"] = month.get(i["game"], 0)
     items.sort(key=lambda i: (i["filed"], -i["results"], i["resets_at"]))
     return {"now": now.isoformat(), "items": items}
+
+
+def _nest_parts(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A whole's parts go inside its row (wonderhop: four chips), not on rows of their own.
+    The row counts as filed once any part is: playing only some parts is a normal day."""
+    by = {i["game"]: i for i in items}
+    out = []
+    for i in items:
+        g = REGISTRY[i["game"]]
+        if g.part_of() and g.part_of() in by:
+            continue
+        if g.parts:
+            parts = [by[p] for p in g.parts if p in by]
+            i["parts"] = [{"game": p["game"], "name": p["name"], "filed": p["filed"], "place": p["place"],
+                           "present": p["present"], "metrics": p["mine"]["metrics"] if p["mine"] else None}
+                          for p in parts]
+            done = [p for p in parts if p["filed"]]
+            i["so_far"] = sum(p["mine"]["metrics"].get(g.ranker[0], 0) for p in done) if done and not i["filed"] else None
+            i["filed"] = i["filed"] or bool(done)
+            i["skipped"] = i["skipped"] and not done
+        out.append(i)
+    return out
 
 
 def my_order(s: Session, board: Board, person_id: int) -> list[str]:
@@ -214,15 +237,49 @@ def minutes(s: Session, board: Board, viewer: Person, game_id: str, day: date | 
     filed_ids = {r.person_id for r in rows}
     away = leave_days(s, list(filed_ids))
     runs = {p: tenure(ds, day, game.reset.every, away[p])[0] for p, ds in _days(s, game_id, list(filed_ids), day).items()}
+    rows_out = [result_view(r, nick[r.person_id], _place_label(placed, p), seen is not None,
+                            r.person_id == viewer.id) | {"tenure": runs.get(r.person_id, 0)} for p, r in placed]
+    whole = _whole_minutes(s, game, day, nick, rows_out, filed_ids) if game.parts else {}
     return {
         "game": game_id, "name": game.name, "ranked": game.ranked(), "weekly": game.weekly(), "day": day.isoformat(),
         "current": day == current_day,
         "resets_at": next_reset(game_id, viewer, now).isoformat() if day == current_day else None,
         "open": seen is not None,
-        "rows": [result_view(r, nick[r.person_id], _place_label(placed, p), seen is not None,
-                             r.person_id == viewer.id) | {"tenure": runs.get(r.person_id, 0)} for p, r in placed],
-        "not_in": sorted(nick[m.person_id] for m in players if m.person_id not in filed_ids),
+        "rows": rows_out,
+        "not_in": sorted(nick[m.person_id] for m in players if m.person_id not in filed_ids
+                         and m.person_id not in whole.get("_partway", ())),
+        **{k: v for k, v in whole.items() if not k.startswith("_")},
     }
+
+
+def _whole_minutes(s: Session, game, day: date, nick: dict[int, str], rows: list[dict[str, Any]],
+                   whole_ids: set[int]) -> dict[str, Any]:
+    """For a whole (wonderhop): each part's board in brief, each full day's place on every
+    part ("placings 1·3·2·1"), and who's part-way through, unranked."""
+    places: dict[int, list[str]] = {p: [] for p in whole_ids}
+    partway: dict[int, dict[str, Any]] = {}
+    parts = []
+    key = game.ranker[0]
+    for pid in game.parts:
+        pg = REGISTRY[pid]
+        prows = _results(s, pid, day, list(nick))
+        pplaced = _placed(prows)
+        parts.append({"game": pid, "name": pg.name, "present": len(prows),
+                      "leader": next((nick[r.person_id] for p, r in pplaced if p == 1), None)})
+        for p, r in pplaced:
+            if r.person_id in places:
+                places[r.person_id].append(_place_label(pplaced, p) or "·")
+            else:
+                w = partway.setdefault(r.person_id, {"nickname": nick[r.person_id], "parts": [], key: 0})
+                w["parts"].append(pid)
+                w[key] += r.metrics.get(key, 0)
+    by_nick = {nick[p]: v for p, v in places.items()}
+    for row in rows:
+        if len(by_nick.get(row["nickname"], [])) == len(game.parts):
+            row["fields"] = [*row["fields"], {"name": "placings", "value": "·".join(by_nick[row["nickname"]]),
+                                              "visibility": "public"}]
+    return {"parts": parts, "partway": sorted(partway.values(), key=lambda w: (-len(w["parts"]), -w[key])),
+            "_partway": set(partway)}
 
 
 PERIODS = {"today": 1, "week": 7, "month": 30, "all": None}  # game days, counting back from today's

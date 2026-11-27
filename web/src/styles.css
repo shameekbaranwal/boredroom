@@ -236,6 +236,10 @@ a { color: var(--accent); }
 .wk { font: 700 10px var(--f-num); letter-spacing: .04em; text-transform: uppercase; color: var(--accent); border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; margin-left: 6px; vertical-align: 2px; white-space: nowrap; }
 .chip { font: 11.5px var(--f-num); padding: 1px 7px; background: var(--bg); border: 1px solid var(--line); white-space: nowrap; }
 .chip.badge { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.hparts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.hpart { font: 11.5px var(--f-num); padding: 1px 6px; border: 1px dashed var(--line); color: var(--muted); white-space: nowrap; }
+.hpart.done { border: 1px solid var(--ok-ink); background: var(--ok); color: var(--ok-ink); }
+.hpart small { font-size: 10.5px; opacity: .8; }
 .chip.seat { border-style: dashed; color: var(--muted); }
 .stamp { font: 11px var(--f-num); border: 1px dashed var(--muted); padding: 0 5px; color: var(--muted); font-weight: 400; white-space: nowrap; }
 .lock { font-size: 13px; color: var(--muted); }

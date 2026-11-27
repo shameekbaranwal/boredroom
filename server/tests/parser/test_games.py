@@ -197,6 +197,24 @@ CASES = {
         "PetGuessr #106 — 5/10\n🐱🐶🐱🐶❌\n❌❌🐶❌❌\nhttps://petguessr.com",
         dict(puzzle=106, metrics={"correct": 5}, comment=""),
     )],
+    "wonderhop_sky": [(
+        "Wonderhop #54 · ☁️ Sky 700/700\n⭐⭐⭐⭐⭐⭐⭐\nMost common answer: 66.6% 👥\n🏆 1st/29,660\n"
+        "Can you beat it? https://wonderhop.io/?defi=54C700&c=copie",
+        dict(puzzle=54, metrics={"score": 700}, highlights=["perfect", "world #1"], comment=""),
+    )],
+    "wonderhop_abyss": [(
+        "Wonderhop #54 · 🌊 Abyss 450/700\n⭐🟧🟥🟧⭐🟩⭐\nRarest answer: 0.01% 🤯\n🏆 812th/20,114\n"
+        "Can you beat it? https://wonderhop.io/?defi=54A450&c=copie",
+        dict(puzzle=54, metrics={"score": 450}, highlights=[], extras={"world": [812, 20114]}, comment=""),
+    )],
+    "wonderhop_past": [(
+        "Wonderhop #54 · ⏳ Past 500/700\n⭐🟨🟨🟩⭐⭐⬜\nhttps://wonderhop.io/?defi=54P500",
+        dict(puzzle=54, metrics={"score": 500}),
+    )],
+    "wonderhop_future": [(
+        "Wonderhop #54 · 🔮 Future 360/700\n🟨🟩⬜🟨⭐⬜🟨\nhttps://wonderhop.io/?defi=54F360",
+        dict(puzzle=54, metrics={"score": 360}),
+    )],
     "pips": [(
         "Pips #421 Medium 🟡\n0:34 🍪",
         dict(puzzle=421, metrics={"level": 2, "time": 34}),
@@ -223,7 +241,8 @@ def test_game(p, game, text, want):
 
 def test_every_game_has_a_case():
     from boredroom.parser import REGISTRY
-    missing = {g for g, c in REGISTRY.items() if not c.ignore} - set(CASES)
+    # a whole (wonderhop) is built from its parts, never parsed: test_wonderhop.py
+    missing = {g for g, c in REGISTRY.items() if not c.ignore and not c.parts} - set(CASES)
     assert not missing, missing
 
 

@@ -63,15 +63,20 @@ export default function Minutes({ slug, game, day }: { slug: string; game: strin
         <div className={`lock${nudge ? ' err' : ''}`}>{lock}</div>
         {m.rows.map((r, i) => <MinuteRow key={i} r={r} open={m.open} onNudge={() => setNudge(true)} />)}
         {m.rows.length === 0 && <div className="sub wrap">no one has filed this puzzle.</div>}
+        {m.partway && m.partway.length > 0 && <div className="absent">part-way, not ranked: {m.partway.map((w, k) => (
+          <span key={w.nickname}>{k ? ', ' : ''}<Who slug={slug} name={w.nickname} /> {w.parts.length} of {m.parts?.length ?? 4} ({w.score.toLocaleString()})</span>))}</div>}
         {m.not_in.length > 0 && <div className="absent">not in yet: <Whos slug={slug} names={m.not_in} /></div>}
+        {m.parts && <div className="hparts">{m.parts.map(p => (
+          <button key={p.game} className="hpart lnk" onClick={() => go(at(p.game, m.day))}>{p.name.replace(`${title} `, '')} · {p.present} in{p.leader ? ` · #1 ${p.leader}` : ''} →</button>))}</div>}
+        {m.parts && <div className="sub wrap">only full days rank here: all {m.parts.length} parts filed. each part has its own board.</div>}
         {mine && (
           <div className="row-a">
             {mine.forward && <button className="btn" onClick={() => sendOn(mine.forward!, toast)}>send on</button>}
-            <button className="lnk" onClick={async () => {
+            {!m.parts && <button className="lnk" onClick={async () => {
               if (!mine.id) return
               await api.withdraw(mine.id); toast(`withdrew your ${title}`); setM(null)
               api.minutes(slug, game, day).then(setM)
-            }}>withdraw yours</button>
+            }}>withdraw yours</button>}
           </div>
         )}
         {G?.ranked && <button className="more" onClick={() => go(`/b/${slug}/review?period=all&game=${game}`)}>{title}'s review: averages, records, tenure, head-to-heads →</button>}

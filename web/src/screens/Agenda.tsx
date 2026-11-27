@@ -191,14 +191,16 @@ export default function Agenda({ slug, shared }: { slug: string; shared?: string
                 <div className="nm">{i.name} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{i.mine?.puzzle}</span></div>
                 <div className="sub">
                   {i.mine && headline(games[i.game], i.mine.metrics, i.mine.outcome)}
+                  {!i.mine && i.parts && <span>{i.parts.filter(p => p.filed).length} of {i.parts.length} · {(i.so_far ?? 0).toLocaleString()} so far</span>}
                   {i.mine?.late && <span className="stamp">filed late</span>}
                   <span>· {i.present}/{i.players} present</span>
                   {i.tenure.days >= 2 && <span className="tenure">· {i.tenure.days}-{unit(i)} tenure</span>}
                   <By i={i} by={sort.by} />
                 </div>
+                <Parts i={i} />
               </div>
               <div className="pr">
-                <span className="pill done">{i.ranked && i.place ? `#${i.place}` : '✓'}</span>
+                <span className="pill done">{i.ranked && i.place ? `#${i.place}` : i.parts && !i.mine ? `${i.parts.filter(p => p.filed).length}/${i.parts.length}` : '✓'}</span>
                 <span className="rs">{resetWords(i.resets_at, now, me).resets}</span>
                 <span className="pr-a">
                   {i.mine?.forward && <button className="lnk" onClick={e => { e.stopPropagation(); sendOn(i.mine!.forward!, toast) }}>send on</button>}
@@ -344,6 +346,7 @@ function OpenRow({ i, slug, now, leaving, open, onToggle, playing, onPlay, by, o
               <By i={i} by={by} />
             </>}
           </div>
+          <Parts i={i} />
           {i.tenure.at_risk && i.tenure.days >= 2 && <div className="risk-l">your {i.tenure.days}-{unit(i)} tenure lapses at reset</div>}
         </div>
         <div className="pr">
@@ -359,6 +362,22 @@ function OpenRow({ i, slug, now, leaving, open, onToggle, playing, onPlay, by, o
         </div>
       </div>
       {open && <Peek slug={slug} i={i} onSkip={onSkip} />}
+    </div>
+  )
+}
+
+/** A whole's parts as chips under its name (wonderhop: sky, abyss, past, future), each
+ *  with your score and place once you've filed it. */
+function Parts({ i }: { i: Item }) {
+  if (!i.parts?.length) return null
+  const short = (p: { name: string }) => p.name.replace(`${i.name} `, '')
+  return (
+    <div className="hparts" aria-label={`${i.name} parts`}>
+      {i.parts.map(p => (
+        <span key={p.game} className={`hpart${p.filed ? ' done' : ''}`}>
+          {short(p)}{p.filed && p.metrics?.score != null && <b> {p.metrics.score}</b>}{p.filed && p.place && <small> #{p.place}</small>}
+        </span>
+      ))}
     </div>
   )
 }
@@ -437,10 +456,11 @@ export function Pasteboard({ board, shared, onFiled, back, onBackDone }:
   const filed = async (f: Filing) => {
     setOut(f); setClosing(false); setDraft(null)
     // a new game joins your agenda on this board, as "+ add a game" does
-    const add = board ? f.events.filter(e => e.kind !== 'not_out_yet' && !board.you.agenda.includes(e.game)).map(e => e.game) : []
+    const head = (g: string) => games[g]?.part_of ?? g  // a part is on the agenda as its whole
+    const add = board ? f.events.filter(e => e.kind !== 'not_out_yet' && !board.you.agenda.includes(head(e.game))).map(e => head(e.game)) : []
     for (const g of new Set(add)) await api.agenda(board!.slug, g, true).catch(() => {})
     if (add.length) refreshMe()
-    onFiled(f.events.filter(e => e.kind === 'filed' || e.kind === 'merged').map(e => e.game))
+    onFiled([...new Set(f.events.filter(e => e.kind === 'filed' || e.kind === 'merged').map(e => head(e.game)))])
   }
   const filedRef = useRef(filed)
   filedRef.current = filed

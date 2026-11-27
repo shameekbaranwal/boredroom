@@ -205,6 +205,11 @@ class Game:
     glossary: ClassVar[dict[str, str]] = {}
     # how far a metric may differ between two pastes of the same play (see merge.py)
     tolerance: ClassVar[dict[str, float]] = {}
+    # a game in parts (wonderhop): every part and the whole name the whole's id as `family`.
+    # The whole lists its `parts`; its results are built from theirs (filing.sync_whole),
+    # never pasted, and a share card of several parts is split by its `explode`.
+    family: ClassVar[str | None] = None
+    parts: ClassVar[tuple[str, ...]] = ()
 
     @classmethod
     def play_url(cls) -> str | None:
@@ -225,6 +230,15 @@ class Game:
     @classmethod
     def metric_def(cls, name: str) -> Metric:
         return next(m for m in cls.metrics if m.name == name)
+
+    @classmethod
+    def part_of(cls) -> str | None:
+        """The whole this game is a part of, if it is one."""
+        return cls.family if cls.family and cls.family != cls.id else None
+
+    def explode(self, block: "Block", ctx: "Context") -> list[Result]:
+        """A whole's share card, as one result per part played."""
+        raise NotImplementedError
 
     @classmethod
     def ranked(cls) -> bool:

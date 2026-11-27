@@ -155,6 +155,16 @@ merging the two, as decided.
 
 ## 5. Games
 
+**Games in parts (wonderhop, 2026-11-27).** Each part is an ordinary game with its own
+board (`wonderhop_sky`, `_abyss`, `_past`, `_future`); they name their whole as
+`family`. The whole (`wonderhop`, out of 2,800) lists its `parts` and is never parsed:
+`filing.sync_whole` builds it once every part is filed for a puzzle, rebuilds it when one
+changes and withdraws it when one is, so a part-way day never ranks against a full one.
+A card with several parts on it matches the whole's header, and its `explode` splits it
+into one result per part played. A family goes on and off a library or agenda together
+and shows as one row; the minutes of the whole add each full day's placings on the parts
+and list who's part-way, unranked.
+
 Counts are results in the export. **Tier 1** are the 15 launch games, plus Perceptle,
 which was played enough to join them. **Tier 2** were seen only a few times.
 

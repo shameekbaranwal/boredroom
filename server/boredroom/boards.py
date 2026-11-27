@@ -111,14 +111,32 @@ def check_game(game_id: str) -> None:
         fail(404, f"no game called {game_id}")
 
 
+def family(game_id: str) -> list[str]:
+    """A game and the games that come with it: a whole (wonderhop) and its parts go on and
+    off a library or an agenda together, whichever of them you name. Others: just itself."""
+    g = REGISTRY.get(game_id)
+    head = g.part_of() if g else None
+    whole = REGISTRY[head] if head else g
+    return [whole.id, *whole.parts] if whole and whole.parts else [game_id]
+
+
+def head(game_id: str) -> str:
+    """The game a part is shown under: its whole. Any other game is its own head."""
+    g = REGISTRY.get(game_id)
+    return (g.part_of() if g else None) or game_id
+
+
 def add_to_library(s: Session, board: Board, person: Person, game_id: str) -> BoardGame:
     check_game(game_id)
-    bg = s.get(BoardGame, (board.id, game_id))
-    if bg is None:
-        bg = BoardGame(board_id=board.id, game_id=game_id, added_by=person.id, rules={})
-        s.add(bg)
-        s.flush()
-    return bg
+    first = None
+    for gid in family(game_id):
+        bg = s.get(BoardGame, (board.id, gid))
+        if bg is None:
+            bg = BoardGame(board_id=board.id, game_id=gid, added_by=person.id, rules={})
+            s.add(bg)
+            s.flush()
+        first = first or bg
+    return first
 
 
 def _others_playing(s: Session, board: Board, person_id: int, game_id: str) -> int:
@@ -138,26 +156,30 @@ def remove_from_library(s: Session, board: Board, m: Membership, game_id: str) -
         return
     if not removable(s, board, m, bg):
         fail(403, "only the chair can take that game off now: others play it")
-    s.delete(bg)  # agendas cascade
+    for gid in family(game_id):
+        if (row := s.get(BoardGame, (board.id, gid))) is not None:
+            s.delete(row)  # agendas cascade
 
 
 def set_agenda(s: Session, board: Board, person: Person, game_id: str, on: bool) -> None:
     """Add or drop a game from your agenda. Adding a game the board doesn't have yet
     adds it to the library too ("+ add a game")."""
-    row = s.get(Agenda, (board.id, person.id, game_id))
-    if on and row is None:
+    if on:
         add_to_library(s, board, person, game_id)
-        s.add(Agenda(board_id=board.id, person_id=person.id, game_id=game_id))
-    elif not on and row is not None:
-        s.delete(row)
+    for gid in family(game_id):
+        row = s.get(Agenda, (board.id, person.id, gid))
+        if on and row is None:
+            s.add(Agenda(board_id=board.id, person_id=person.id, game_id=gid))
+        elif not on and row is not None:
+            s.delete(row)
 
 
 def set_nudge(s: Session, board: Board, person: Person, game_id: str, on: bool) -> None:
     """A push an hour before the game resets, if you haven't filed. Only for games on your agenda."""
-    row = s.get(Agenda, (board.id, person.id, game_id))
+    row = s.get(Agenda, (board.id, person.id, head(game_id)))
     if row is None:
         fail(409, "put it on your agenda first")
-    row.nudge = on
+    row.nudge = on  # a whole's nudge covers its parts (reminders read the whole)
 
 
 def set_nudges(s: Session, board: Board, person: Person, on: bool) -> None:
@@ -181,11 +203,19 @@ def agenda_of(s: Session, board: Board, person: Person) -> list[str]:
         Agenda.board_id == board.id, Agenda.person_id == person.id).order_by(Agenda.game_id)))
 
 
+def shown(game_id: str) -> bool:
+    """Whether a game has its own line in libraries and agendas: a part is shown in its whole's."""
+    g = REGISTRY.get(game_id)
+    return not (g and g.part_of())
+
+
 def board_json(s: Session, board: Board, m: Membership) -> dict[str, Any]:
     members = [x for x in board.memberships if x.left_at is None]
     agendas: dict[int, list[str]] = {}
     nudges: list[str] = []
     for a in s.scalars(select(Agenda).where(Agenda.board_id == board.id)):
+        if not shown(a.game_id):
+            continue
         agendas.setdefault(a.person_id, []).append(a.game_id)
         if a.nudge and a.person_id == m.person_id:
             nudges.append(a.game_id)
@@ -200,7 +230,7 @@ def board_json(s: Session, board: Board, m: Membership) -> dict[str, Any]:
         "you": {"nickname": m.nickname, "role": m.role, "agenda": sorted(agendas.get(m.person_id, [])),
                 "claimed": m.person_id in board.settings.get("claimed", {}).values(),  # one seat each
                 "digest": m.digest, "nudges": sorted(nudges),
-                "order": my_order(s, board, m.person_id)},  # your agenda in your own order
+                "order": [g for g in my_order(s, board, m.person_id) if shown(g)]},  # your agenda in your own order
         "members": [{"nickname": x.nickname, "username": x.person.username, "role": x.role,
                      "kind": x.person.kind, "joined_at": x.joined_at.isoformat(),
                      "games": len(agendas.get(x.person_id, [])), "results": filed.get(x.person_id, 0)}
@@ -209,7 +239,7 @@ def board_json(s: Session, board: Board, m: Membership) -> dict[str, Any]:
                      "players": sum(bg.game_id in g for g in agendas.values()),
                      "removable": m.role == "chair" or (bg.added_by == m.person_id and not any(
                          bg.game_id in g for pid, g in agendas.items() if pid != m.person_id))}
-                    for bg in sorted(board.library, key=lambda b: b.game_id)],
+                    for bg in sorted(board.library, key=lambda b: b.game_id) if shown(bg.game_id)],
     }
     out["leaving"] = leaving_json(s, board, m.person)
     out["closures"] = timeoff.board_closures(s, board, utcnow())
